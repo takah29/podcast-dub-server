@@ -1,0 +1,33 @@
+services:
+  server:
+    build: .
+    image: podcast-dub-server
+    init: true
+    # 変換中に止めたとき、エンジンが GPU を空けて終わるのを待つ
+    stop_grace_period: 90s
+    ports:
+      - "8710:8710"
+    environment:
+      TZ: Asia/Tokyo
+    volumes:
+      - type: bind
+        source: ./config.toml
+        target: /app/config.toml
+        read_only: true
+        bind:
+          create_host_path: false
+      # エンジンの設定(YAML)を使うとき。config.toml には config = "/app/engine.yaml" と書く
+      # - ./engine.yaml:/app/engine.yaml:ro
+      - engine:/home/app # モデル、ステージの環境、キャッシュ
+      - data:/home/app/.local/share/podcast-dub-server # 番組の情報と音声
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  engine:
+  data:

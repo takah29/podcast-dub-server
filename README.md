@@ -14,7 +14,7 @@
 ## 必要なもの
 
 - Linux と NVIDIA GPU(VRAM 16GB を想定)。詳しくは[エンジンの説明](https://github.com/takah29/podcast-dub-engine#必要なもの)を見てください。
-- [uv](https://docs.astral.sh/uv/) と ffmpeg
+- [uv](https://docs.astral.sh/uv/)、git、ffmpeg、C コンパイラ(Ubuntu なら `sudo apt install git ffmpeg build-essential`)。C コンパイラは、変換中に PyTorch が使います。Docker で動かすなら、代わりに [Docker](#docker-で動かす) の節のもの
 - ディスクの空き 50GB ほど(モデルとその実行環境)。変換した音声は、1時間で約 40MB です。
 
 ## 導入
@@ -23,7 +23,7 @@
 git clone https://github.com/takah29/podcast-dub-server.git
 cd podcast-dub-server
 uv sync
-uv run dub setup          # モデルの取得(約 33GB)。15分以上かかることがあります
+uv run dub setup          # モデルの取得(約 33GB)。回線によりますが、25分ほど
 cp config.example.toml config.toml
 ```
 
@@ -51,6 +51,41 @@ uv run podcast-dub-server
 ブラウザで `base_url` の URL を開きます。終わるときは Ctrl-C を押します。変換の途中で終えても、次に起動したときに「続きから再開」できます。
 
 サーバーを止めている間は、アプリでのフィードの更新とダウンロードが失敗します。ダウンロード済みの回は聴けます。起動した後に、アプリで更新してください。
+
+## Docker で動かす
+
+uv の代わりに Docker でも動かせます。画面と使い方は同じです。
+
+Docker Compose v2 と、[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) が必要です。Python や ffmpeg を PC に入れる必要はありません。
+
+```bash
+git clone https://github.com/takah29/podcast-dub-server.git
+cd podcast-dub-server
+cp config.example.toml config.toml              # base_url を、スマホから見えるこの PC の URL に書き換える
+docker compose build
+docker compose run --rm server dub setup        # モデルの取得(約 33GB)。回線によりますが、25分ほど
+docker compose up -d
+```
+
+止めるときは `docker compose stop`、もう一度動かすときは `docker compose up -d` です。変換の途中で止めても、「続きから再開」できます。ログは `docker compose logs -f` で見られます。
+
+> [!WARNING]
+> **Docker で公開したポートは、ufw の制限を受けません。** ufw で閉じていても、この PC に届く相手なら誰でも開けます。信頼できる LAN の中だけで使い、ルーターでこのポートをインターネットに転送しないでください。
+
+- **PC の側で `dub` を同時に動かさないでください。** コンテナの中と外では、GPU を使う処理を1つに限る仕組みが働かず、VRAM が足りなくなります。
+- モデル(`engine`)と、番組の情報と音声(`data`)は、Docker の volume に置きます。コンテナを作り直しても残ります。`docker compose down -v` は、変換した音声も含めてすべて消します。
+- 音声を取り出すには、`docker compose cp server:/home/app/.local/share/podcast-dub-server/media ./media` を実行します。
+- ポートを変えるには、`compose.yaml` の `"8710:8710"` の左の数字と、`base_url` を変えます。`config.toml` の `port` と `data_dir` は変えないでください。
+- エンジンの設定(YAML)を使うには、`compose.yaml` の `engine.yaml` の行を有効にします。
+
+更新するときは、次のようにします。
+
+```bash
+git pull
+docker compose build
+docker compose run --rm server dub setup
+docker compose up -d
+```
 
 ## 使い方
 
@@ -96,7 +131,7 @@ uv run dub setup
 
 - **スマホから開けない**: PC とスマホが同じ LAN にあるか、`base_url` の IP アドレスとファイアウォールの設定が正しいかを確かめてください。
 - **変換が失敗した**: 「キュー」のページに理由が出ます。「再試行」で、終わった工程を飛ばして続きから始めます。
-- **「先に `dub setup` を実行してください」と出る**: `uv run dub setup` をもう一度実行してください。
+- **「先に `dub setup` を実行してください」と出る**: `uv run dub setup`(Docker なら `docker compose run --rm server dub setup`)をもう一度実行してください。
 - **「他の dub の終了待ち」と出る**: 同じ PC で別の `dub` が動いています。終わると自動で始まります。
 
 ## 開発
