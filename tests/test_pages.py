@@ -150,3 +150,36 @@ def test_channel_page_shows_images(service, client, origin):
     images = re.findall(r'<img src="https://example.com/(\w+).jpg"', page)
     assert images[0] == "show" and images.count("ep") == 1
     assert len(images) == 1 + len(ids(page))
+
+
+def test_search_in_channel(service, client, origin):
+    slug = service.add(origin.feed_url)
+    id_of = {g: service.episode(g)["id"] for g in ("ep-3", "ep-1")}
+
+    def find(q, **params):
+        return client.get(f"/channels/{slug}", params={"q": q} | params).text
+
+    assert ids(find("NEWEST")) == [id_of["ep-3"]]  # 大文字と小文字は区別しない
+    assert ids(find("hello newest")) == [id_of["ep-3"]]  # 説明とタイトルに分かれていてもよい
+    assert ids(find("old one")) == [id_of["ep-1"]]
+    assert ids(find("old newest")) == []
+    assert len(ids(find("  "))) == 3
+    for wild in ("%", "_", "\\"):  # LIKE の記号も、ただの文字として探す
+        assert ids(find(wild)) == []
+    assert "「&lt;b&gt;」を含む回がありません" in find("<b>")
+
+    with sqlite3.connect(service.config.data_dir / "app.db") as con:
+        con.execute("UPDATE episodes SET title_ja = '最古の回' WHERE guid = 'ep-1'")
+    assert ids(find("最古")) == [id_of["ep-1"]]
+    assert ids(find("最古", show="done")) == []
+
+
+def test_search_continues_on_scroll(service, client, origin, monkeypatch):
+    monkeypatch.setattr(app, "PAGE_SIZE", 2)
+    slug = service.add(origin.put("/many", feed(5, "A&B")))
+    page = client.get(f"/channels/{slug}", params={"q": "A&B"}).text
+    seen = ids(page)
+    while more := re.search(r'hx-get="([^"]*after=\d+)"', page):
+        page = client.get(more[1].replace("&amp;", "&")).text
+        seen += ids(page)
+    assert len(seen) == len(set(seen)) == 5

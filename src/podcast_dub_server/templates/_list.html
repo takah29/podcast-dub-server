@@ -4,10 +4,11 @@
 {% if episodes and not after %}{% with select = true %}{% include "_head.html" %}{% endwith %}{% endif %}
 {% for e in episodes %}{% include "_row.html" %}
 {% else %}
-  <li class="empty">{{ "これ以上はありません。" if after else "回がありません。" }}</li>
+  <li class="empty">{{ "これ以上はありません。" if after else "「" ~ q ~ "」を含む回がありません。" if q else "回がありません。" }}</li>
 {% endfor %}
 {% if more %}
-  <li class="empty" hx-get="{{ request.url.path }}?show={{ show }}&after={{ more }}" hx-trigger="revealed" hx-select="#episodes > li" hx-swap="outerHTML">
-    <a href="{{ request.url.path }}?show={{ show }}&after={{ more }}">続きを読み込んでいます…</a></li>
+{% set url = request.url.path ~ "?show=" ~ show ~ ("&q=" ~ (q | urlencode) if q else "") ~ "&after=" ~ more %}
+  <li class="empty" hx-get="{{ url }}" hx-trigger="revealed" hx-select="#episodes > li" hx-swap="outerHTML">
+    <a href="{{ url }}">続きを読み込んでいます…</a></li>
 {% endif %}
 </ul>

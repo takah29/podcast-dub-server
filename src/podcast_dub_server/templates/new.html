@@ -7,7 +7,7 @@
 {% include "_add.html" %}
 {% else %}
 <div class="head">
-  <div class="tabs" {{ NAV }}>{% for key, label in (("all", "すべて"), ("new", "未確認だけ")) %}
+  <div class="tabs" {{ FILTER }}>{% for key, label in (("all", "すべて"), ("new", "未確認だけ")) %}
     <a href="/?show={{ key }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div>
   <button class="quiet" hx-post="/seen" hx-swap="none">{{ icon("check") }}すべて確認済みにする</button>
 </div>

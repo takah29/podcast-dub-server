@@ -240,19 +240,32 @@ class Database:
         ).fetchall()
 
     def episodes(
-        self, limit: int, channel_id: int | None = None, show: str = "all", after: int | None = None
+        self,
+        limit: int,
+        channel_id: int | None = None,
+        show: str = "all",
+        after: int | None = None,
+        q: str = "",
     ) -> list[sqlite3.Row]:
         """公開日の新しい順。show は SHOW の名前、after はこの id の回の次から。
 
+        q は、タイトルと説明(原文と訳)に含まれる語。空白で区切ると、すべてを含む回に絞る。
+
         件数ではなく回で区切るので、読み進める間に新着や状態が変わっても、抜けや重なりが出ない。
         """
+        words = [re.sub(r"([\\%_])", r"\\\1", w) for w in q.split()]
+        columns = ("title", "title_ja", "description", "description_ja")
+        text = "(" + " || char(10) || ".join(f"COALESCE(e.{c}, '')" for c in columns) + ")"
+        match = "".join(
+            f" AND {text} LIKE '%' || ?{n} || '%' ESCAPE '\\'" for n in range(4, 4 + len(words))
+        )
         return self.conn.execute(
             EPISODES
-            + f"""WHERE (?1 IS NULL OR e.channel_id = ?1) AND {SHOW[show]}
+            + f"""WHERE (?1 IS NULL OR e.channel_id = ?1) AND {SHOW[show]}{match}
                 AND (?2 IS NULL OR (COALESCE(e.published_at, 0), -e.id) <
                      (SELECT COALESCE(published_at, 0), -id FROM episodes WHERE id = ?2))
                 ORDER BY COALESCE(e.published_at, 0) DESC, e.id LIMIT ?3""",
-            (channel_id, after, limit),
+            (channel_id, after, limit, *words),
         ).fetchall()
 
     # ---- 新着の印 ----

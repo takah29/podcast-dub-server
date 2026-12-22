@@ -157,6 +157,8 @@ NAV = Markup(
     'hx-boost="true" hx-target="#main" hx-select="#main > *" hx-swap="innerHTML show:window:top"'
 )
 templates.env.globals["NAV"] = NAV
+# 同じページの中での絞り込みと検索。見ている位置を変えない
+templates.env.globals["FILTER"] = NAV.replace("show:window:top", "show:none")
 
 # 更新した後に、ブラウザが控えた古い CSS と JS を使わないよう、中身が変わると URL も変える
 STATIC_VERSION = hashlib.sha1(
@@ -268,15 +270,16 @@ def create_app(config: Config) -> FastAPI:
 
     # ---- 画面 ----
 
-    def page_of(show: str, after: int | None, channel_id: int | None = None) -> dict:
+    def page_of(show: str, after: int | None, channel_id: int | None = None, q: str = "") -> dict:
         """一覧の1画面分。画面に出す回は、タイトルと説明も訳す。"""
         if show not in SHOW:
             raise HTTPException(404, "この絞り込みはありません")
-        ids = [e["id"] for e in db().episodes(PAGE_SIZE + 1, channel_id, show, after)]
+        ids = [e["id"] for e in db().episodes(PAGE_SIZE + 1, channel_id, show, after, q)]
         db().want_ja(ids[:PAGE_SIZE])
-        episodes = db().episodes(PAGE_SIZE, channel_id, show, after)
+        episodes = db().episodes(PAGE_SIZE, channel_id, show, after, q)
         more = ids[PAGE_SIZE - 1] if len(ids) > PAGE_SIZE else None
-        return {"episodes": with_usage(episodes), "show": show, "after": after, "more": more}
+        shown = {"show": show, "after": after, "more": more, "q": q}
+        return {"episodes": with_usage(episodes)} | shown
 
     def refresh_context() -> dict:
         channels = db().channels()
@@ -335,7 +338,7 @@ def create_app(config: Config) -> FastAPI:
 
     @app.get("/channels/{slug}")
     async def show_channel(
-        request: Request, slug: str, show: str = "all", after: int | None = None
+        request: Request, slug: str, show: str = "all", after: int | None = None, q: str = ""
     ):
         channel = find_channel(slug)
         return render(
@@ -343,7 +346,7 @@ def create_app(config: Config) -> FastAPI:
             "channel.html",
             channel=channel,
             usage=storage().usage_by_channel()[slug],
-            **page_of(show, after, channel["id"]),
+            **page_of(show, after, channel["id"], q.strip()[:200]),
         )
 
     @app.post("/channels/{slug}/refresh")
