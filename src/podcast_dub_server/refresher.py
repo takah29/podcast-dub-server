@@ -29,6 +29,24 @@ class Refresher:
         # 番組の id から (続けて失敗した回数, 次に試す時刻)。起動し直したらすぐ試したいので、
         # DB には持たない
         self._failures: dict[int, tuple[int, float]] = {}
+        self.finished = self.total = 0  # いま取得している番組の、済んだ数と全体の数
+        self._all: asyncio.Task | None = None
+
+    @property
+    def running(self) -> bool:
+        return self.total > 0
+
+    def refresh_all(self) -> None:
+        """「今すぐ取得」。時期を待たず、全番組を取得する。"""
+        if not self.running:
+            self._all = asyncio.create_task(self._refresh_many(self.db.channels()))
+
+    async def _refresh_many(self, channels: list[sqlite3.Row]) -> None:
+        self.total += len(channels)
+        try:
+            await asyncio.gather(*(self._limited_refresh(c) for c in channels))
+        finally:
+            self.finished = self.total = 0
 
     async def run(self) -> None:
         """時期が来た番組を取得し続ける。
@@ -38,7 +56,8 @@ class Refresher:
         """
         while True:
             try:
-                await asyncio.gather(*(self._auto_refresh(c) for c in self._due()))
+                if not self.running and (due := self._due()):
+                    await self._refresh_many(due)
             except Exception:
                 log.exception("新着の取得で予期しないエラー")
             await asyncio.sleep(TICK)
@@ -53,9 +72,15 @@ class Refresher:
             and self._failures.get(c["id"], (0, 0))[1] <= now
         ]
 
-    async def _auto_refresh(self, channel: sqlite3.Row) -> None:
+    async def _limited_refresh(self, channel: sqlite3.Row) -> None:
         async with self._limit:
             await self.refresh(channel)
+        self.finished += 1
+
+    async def close(self) -> None:
+        if self._all and not self._all.done():
+            self._all.cancel()
+            await asyncio.wait([self._all])
 
     async def refresh(self, channel: sqlite3.Row) -> None:
         """1つの番組を取得する。失敗しても一覧は残し、理由を番組ページに出す。"""

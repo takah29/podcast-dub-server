@@ -62,7 +62,7 @@ def test_usage_matches_files(mixed, client, config):
     assert work > 4_000_000
     usage = usage_of(client, mixed.slug)
     assert (usage.media, usage.work) == (media, work)
-    for page in ("/", f"/channels/{mixed.slug}"):
+    for page in ("/channels", f"/channels/{mixed.slug}"):
         text = client.get(page).text
         assert f"使用中 {_format_size(media + work)}" in text
         assert f"変換済み {_format_size(media)}" in text
@@ -125,7 +125,7 @@ def test_delete_channel_media(mixed, client, config):
     voices = config.show_dir(mixed.slug) / "voices.yaml"
     voices.write_text("{}")
     r = client.post(f"/channels/{mixed.slug}/delete-media")
-    assert r.status_code == 204 and r.headers["HX-Refresh"] == "true"
+    assert r.status_code == 204 and "/channels/" in r.headers["HX-Location"]
     assert size_of(config.media_dir) == size_of(config.data_dir / "work") == 0
     assert {r["state"] for r in mixed.sql("SELECT state FROM episodes")} == {"none"}
     assert mixed.queue() == [] == mixed.feed_guids(mixed.slug)
@@ -140,7 +140,7 @@ def test_delete_channel(mixed, client, config, origin):
     kept.write_bytes(b"x")
 
     r = client.post(f"/channels/{mixed.slug}/delete")
-    assert r.status_code == 204 and r.headers["HX-Redirect"] == "/"
+    assert r.status_code == 204 and '"/channels"' in r.headers["HX-Location"]
     assert not (config.media_dir / mixed.slug).exists()
     assert not config.show_dir(mixed.slug).exists()
     assert size_of(config.data_dir / "work") == 0

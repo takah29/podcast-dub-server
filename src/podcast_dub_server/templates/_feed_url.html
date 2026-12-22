@@ -1,0 +1,5 @@
+<div class="feed-url">
+  <label>{{ label }} <input readonly value="{{ url }}"></label>
+  <button type="button" data-copy>コピー</button>
+  <details><summary>QR コード</summary>{{ url | qr }}</details>
+</div>

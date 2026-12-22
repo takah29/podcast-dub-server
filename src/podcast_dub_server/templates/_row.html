@@ -1,0 +1,15 @@
+<li class="episode">
+  {% if not channel %}
+  {% set image = e.image_url or e.channel_image_url %}
+  {% if image %}<img src="{{ image }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+  {% endif %}
+  <div class="body">
+    <small>{% if not channel %}<a href="/channels/{{ e.slug }}" {{ NAV }}>{{ e.channel_title }}</a>・{% endif %}
+      {{- e.published_at | date }} {{ e.duration | duration }}</small>
+    {% include "_info.html" %}
+    <div class="row">
+      <button type="button" data-play="{{ e.audio_url }}" data-title="{{ e | shown_title }}(原音)" data-episode="{{ e.id }}">▶ 原音</button>
+      {% include "_episode.html" %}
+    </div>
+  </div>
+</li>

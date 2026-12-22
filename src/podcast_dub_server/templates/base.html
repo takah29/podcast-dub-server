@@ -3,17 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"historyCacheSize": 0, "responseHandling": [
+  {"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "422", "swap": true},
+  {"code": "[45]..", "swap": false, "error": true}]}'>
 <title>{% block title %}Podcast Dub{% endblock %}</title>
+<link rel="icon" href="/static/cover.png">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/htmx.min.js" defer></script>
 <script src="/static/app.js" defer></script>
 </head>
 <body>
 <header>
-  <nav><a href="/">番組</a> <a href="/done">変換済み</a> <a href="/queue">キュー</a></nav>
+  <nav {{ NAV }}>
+    <a href="/">新着<span class="badge" hx-get="/new-count" hx-trigger="new-changed from:body" hx-target="this" hx-select="unset" hx-swap="innerHTML">{{ new_count or "" }}</span></a>
+    <a href="/channels">番組</a>
+    <a href="/done">変換済み</a>
+    <a href="/queue">キュー</a>
+  </nav>
   {% include "_status_poll.html" %}
 </header>
-<main>{% block main %}{% endblock %}</main>
+{# ページの移動では、この中身だけを差し替える #}
+<main id="main" hx-history-elt>{% block main %}{% endblock %}</main>
 <dialog id="dialog"></dialog>
+<footer id="player" hidden>
+  <div id="player-title"></div>
+  <audio id="audio" controls></audio>
+  <div class="row">
+    <button type="button" data-skip="-15">15 秒戻す</button>
+    <button type="button" data-skip="30">30 秒送る</button>
+    <label>速さ
+      <select id="speed">
+        {% for x in ("0.8", "1", "1.2", "1.5", "1.75", "2") %}<option value="{{ x }}"{% if x == "1" %} selected{% endif %}>{{ x }} 倍</option>{% endfor %}
+      </select></label>
+  </div>
+</footer>
 </body>
 </html>

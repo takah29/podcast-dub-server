@@ -129,23 +129,23 @@ def test_add_errors(client, origin):
         origin.url + "/missing",
         origin.put("/page", "<html></html>"),
         "http://127.0.0.1:1/",
-        "x",
+        "ftp://x",
     ):
-        r = client.post("/", data={"feed_url": url})
-        assert r.status_code == 400 and 'class="error"' in r.text
-    assert "まだ番組がありません" in client.get("/").text
+        r = client.post("/channels", data={"feed_url": url})
+        assert r.status_code == 422 and 'class="error"' in r.text
+    assert "まだ番組がありません" in client.get("/channels").text
 
 
 def test_blog_feed_is_rejected(client, origin):
     xml = re.sub(r"<enclosure[^>]*/>", "", origin.feed_xml)
-    r = client.post("/", data={"feed_url": origin.put("/blog.xml", xml)})
-    assert r.status_code == 400 and "音声の付いた回が1つもありません" in r.text
-    assert "まだ番組がありません" in client.get("/").text
+    r = client.post("/channels", data={"feed_url": origin.put("/blog.xml", xml)})
+    assert r.status_code == 422 and "音声の付いた回が1つもありません" in r.text
+    assert "まだ番組がありません" in client.get("/channels").text
 
 
 def test_add_same_feed_twice(service, client, origin):
     assert service.add(origin.feed_url) == service.add(origin.feed_url)
-    assert client.get("/").text.count("<li>") == 1
+    assert client.get("/channels").text.count("未変換 ") == 1
 
 
 @pytest.mark.parametrize("title", ["日本語の番組", "All"])

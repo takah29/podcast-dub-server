@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from podcast_dub_server import translator
+from podcast_dub_server import search, translator
 from podcast_dub_server.app import create_app
 from podcast_dub_server.config import Config
 
@@ -89,6 +89,11 @@ def _no_translation(monkeypatch):
     monkeypatch.setattr(translator, "POLL", 3600)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_search(monkeypatch):
+    monkeypatch.setattr(search, "URL", "http://127.0.0.1:1/")
+
+
 @pytest.fixture
 def config(tmp_path):
     return Config(base_url=BASE_URL, data_dir=tmp_path / "data", engine={"command": FAKE_DUB})
@@ -108,7 +113,7 @@ class Service:
         self.config = config
 
     def add(self, feed_url: str) -> str:
-        r = self.client.post("/", data={"feed_url": feed_url}, follow_redirects=False)
+        r = self.client.post("/channels", data={"feed_url": feed_url}, follow_redirects=False)
         assert r.status_code == 303, r.text
         return r.headers["location"].removeprefix("/channels/")
 

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}番組{% endblock %}
+{% block main %}
+<h1>番組</h1>
+{% include "_add.html" %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if found is defined %}
+<h2>「{{ query }}」の検索結果</h2>
+<ul class="list">
+{% for f in found %}
+  <li class="episode">
+    {% if f.image_url %}<img src="{{ f.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    <div class="body">
+      <strong>{{ f.title }}</strong>
+      <small>{{ f.author }}{% if f.episodes %}・{{ f.episodes }} 件{% endif %}</small>
+      {% if f.feed_url in slugs %}
+      <a href="/channels/{{ slugs[f.feed_url] }}" {{ NAV }}>追加済み</a>
+      {% else %}
+      <form method="post" action="/channels" {{ NAV }}><input type="hidden" name="feed_url" value="{{ f.feed_url }}"><button>追加</button></form>
+      {% endif %}
+    </div>
+  </li>
+{% else %}
+  <li>見つかりません。RSS の URL が分かれば、それを貼って追加できます。</li>
+{% endfor %}
+</ul>
+<h2>追加した番組</h2>
+{% endif %}
+<ul class="list">
+{% for c in channels %}
+  <li class="episode">
+    {% if c.image_url %}<img src="{{ c.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    <div class="body">
+      <a href="/channels/{{ c.slug }}" {{ NAV }}>{{ c.title }}</a>
+      <small>未変換 {{ c.episodes - c.done }} 件・変換済み {{ c.done }} 件
+        {%- if usage[c.slug].total %}・{{ usage[c.slug].total | size }}{% endif %}</small>
+      {% if c.refresh_error %}<small class="error">{{ c.refresh_error }}</small>{% endif %}
+    </div>
+  </li>
+{% else %}
+  <li>まだ番組がありません。</li>
+{% endfor %}
+</ul>
+<p>
+  {% if media_total + work_total %}使用中 {{ (media_total + work_total) | size }}
+  ({% if media_total %}変換済み {{ media_total | size }}{% endif %}
+  {%- if media_total and work_total %}、{% endif %}
+  {%- if work_total %}途中データ {{ work_total | size }}{% endif %})・{% endif %}
+  ディスクの空き {{ disk_free | size }}
+</p>
+{% endblock %}

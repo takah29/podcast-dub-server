@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}新着{% endblock %}
+{% block main %}
+<h1>新着</h1>
+{% if not has_channels %}
+<p>まだ番組がありません。聴きたい番組を追加してください。</p>
+{% include "_add.html" %}
+{% else %}
+{% include "_refresh.html" %}
+<div class="row toolbar">
+  <span {{ NAV }}>{% for key, label in (("all", "すべて"), ("new", "未確認だけ")) %}
+    {%- if show == key %}<strong>{{ label }}</strong>{% else %}<a href="/?show={{ key }}">{{ label }}</a>{% endif %}
+    {%- if not loop.last %} / {% endif %}{% endfor %}</span>
+  <button hx-post="/seen" hx-swap="none">すべて確認済みにする</button>
+</div>
+{% include "_list.html" %}
+{% endif %}
+{% endblock %}

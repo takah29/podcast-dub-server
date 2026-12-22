@@ -86,9 +86,7 @@ class Storage:
 
     def converted(self, channel: sqlite3.Row, with_show: bool = False) -> tuple[int, int]:
         """番組の、変換データがある回の件数と容量の合計。with_show なら話者の声と辞書も含む。"""
-        usages = [
-            self.episode_usage(e) for e in self.db.episodes(channel["id"], limit=-1, offset=0)
-        ]
+        usages = [self.episode_usage(e) for e in self.db.episodes(-1, channel["id"])]
         size = sum(u.total for u in usages)
         if with_show:
             size += _size(self.config.show_dir(channel["slug"]))

@@ -9,23 +9,29 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from typing import Annotated
+from urllib.parse import quote, urlsplit
 
 import httpx
+import segno
 from fastapi import FastAPI, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.datastructures import Headers
 
 from .config import Config
 from .converter import STAGES, Converter
-from .db import Database
+from .db import SHOW, Database
 from .refresher import Refresher
 from .rss import build_feed
+from .search import SearchError, search
 from .source_feed import FeedError, fetch_feed
 from .storage import ConvertingError, Storage
 from .translator import Translator
@@ -74,6 +80,21 @@ def _format_stage(episode: sqlite3.Row) -> str:
     return f"{label} {episode['progress']}" if episode["progress"] else label
 
 
+def _format_ago(ts: int) -> str:
+    minutes = max(int(time.time() - ts) // 60, 0)
+    if minutes < 1:
+        return "たった今"
+    if minutes < 60:
+        return f"{minutes} 分前"
+    return f"{minutes // 60} 時間前" if minutes < 48 * 60 else f"{minutes // 1440} 日前"
+
+
+def _qr(url: str) -> Markup:
+    """QR コードの SVG。暗い画面でも読めるよう、背景を白くする。"""
+    svg = segno.make(url, error="m").svg_inline(scale=5, border=4, light="#fff")
+    return Markup(svg)
+
+
 def _shown_title(episode: sqlite3.Row) -> str:
     return episode["title_ja"] or episode["title"]
 
@@ -88,6 +109,8 @@ def _ja_state(episode: sqlite3.Row) -> str:
 templates.env.filters.update(
     shown_title=_shown_title,
     ja_state=_ja_state,
+    ago=_format_ago,
+    qr=_qr,
     date=_format_date,
     duration=_format_duration,
     size=_format_size,
@@ -124,6 +147,20 @@ def _changed(*events: str, **headers: str) -> Response:
     )
 
 
+# リンクとフォームに付ける属性。ページ全体ではなく <main> の中身だけを差し替えるので、ヘッダーと
+# プレーヤーは残り、再生が途切れない
+NAV = Markup(
+    'hx-boost="true" hx-target="#main" hx-select="#main > *" hx-swap="innerHTML show:window:top"'
+)
+templates.env.globals["NAV"] = NAV
+
+
+def _go(path: str) -> Response:
+    """操作の後に、別のページを開き直させる。"""
+    location = {"path": path, "target": "#main", "select": "#main > *", "swap": "innerHTML"}
+    return _changed(**{"HX-Location": json.dumps(location)})
+
+
 def create_app(config: Config) -> FastAPI:
     config.media_dir.mkdir(parents=True, exist_ok=True)
 
@@ -146,6 +183,7 @@ def create_app(config: Config) -> FastAPI:
             for task in background:
                 task.cancel()
             await asyncio.wait(background)
+            await refresher.close()
             await converter.shutdown()
         db.close()
 
@@ -185,7 +223,12 @@ def create_app(config: Config) -> FastAPI:
             stopping=converter().stopping,
         )
         digest = [hashlib.sha1(x.encode()).hexdigest()[:12] for x in (body, db().queue_signature())]
-        return {"status_body": body, "status_rev": f"{'.'.join(digest)}.{db().ja_rev}"}
+        new = db().count_new()
+        return {
+            "status_body": body,
+            "status_rev": f"{'.'.join(digest)}.{db().ja_rev}.{new}",
+            "new_count": new,
+        }
 
     def render(request: Request, name: str, status_code: int = 200, **context) -> HTMLResponse:
         context |= {"base_url": config.base_url} | status_context()
@@ -206,11 +249,34 @@ def create_app(config: Config) -> FastAPI:
 
     # ---- 画面 ----
 
-    def render_index(request: Request, status_code: int = 200, **context) -> HTMLResponse:
+    def page_of(show: str, after: int | None, channel_id: int | None = None) -> dict:
+        """一覧の1画面分。画面に出す回は、タイトルと説明も訳す。"""
+        if show not in SHOW:
+            raise HTTPException(404, "この絞り込みはありません")
+        ids = [e["id"] for e in db().episodes(PAGE_SIZE + 1, channel_id, show, after)]
+        db().want_ja(ids[:PAGE_SIZE])
+        episodes = db().episodes(PAGE_SIZE, channel_id, show, after)
+        more = ids[PAGE_SIZE - 1] if len(ids) > PAGE_SIZE else None
+        return {"episodes": with_usage(episodes), "show": show, "after": after, "more": more}
+
+    def refresh_context() -> dict:
+        channels = db().channels()
+        return {
+            "refresher": app.state.refresher,
+            "last_refresh": max((c["refreshed_at"] or 0 for c in channels), default=0),
+            "refresh_failed": [c for c in channels if c["refresh_error"]],
+        }
+
+    @app.get("/")
+    async def show_new(request: Request, show: str = "all", after: int | None = None):
+        context = page_of(show, after) | refresh_context()
+        return render(request, "new.html", has_channels=bool(db().channels()), **context)
+
+    def render_channels(request: Request, status_code: int = 200, **context) -> HTMLResponse:
         usage = storage().usage_by_channel()
         return render(
             request,
-            "index.html",
+            "channels.html",
             status_code,
             channels=db().channels(),
             usage=usage,
@@ -220,38 +286,45 @@ def create_app(config: Config) -> FastAPI:
             **context,
         )
 
-    @app.get("/")
-    async def index(request: Request):
-        return render_index(request)
+    @app.get("/channels")
+    async def show_channels(request: Request, q: str = ""):
+        if not (q := q.strip()):
+            return render_channels(request)
+        try:
+            found = await search(app.state.http, q)
+        except SearchError as e:
+            return render_channels(request, 422, error=str(e), query=q)
+        slugs = {c["feed_url"]: c["slug"] for c in db().channels()}
+        return render_channels(request, query=q, found=found, slugs=slugs)
 
-    @app.post("/")
+    @app.post("/channels")
     async def add_channel(request: Request, feed_url: str = Form()):
+        """URL なら追加し、それ以外は番組名として検索する。"""
         feed_url = feed_url.strip()
+        if "://" not in feed_url:
+            return RedirectResponse(f"/channels?q={quote(feed_url)}", status_code=303)
         channel = db().channel_by_url(feed_url)
         if not channel:
             try:
                 feed = await fetch_feed(app.state.http, feed_url)
             except FeedError as e:
-                return render_index(request, 400, error=str(e), feed_url=feed_url)
+                return render_channels(request, 422, error=str(e), query=feed_url)
             # 取得を待つ間に、同じ番組が追加されていることがある
             channel = db().channel_by_url(feed_url)
         slug = channel["slug"] if channel else db().add_channel(feed_url, feed)
         return RedirectResponse(f"/channels/{slug}", status_code=303)
 
     @app.get("/channels/{slug}")
-    async def show_channel(request: Request, slug: str, offset: int = 0):
+    async def show_channel(
+        request: Request, slug: str, show: str = "all", after: int | None = None
+    ):
         channel = find_channel(slug)
-        offset = max(offset, 0)
-        episodes = db().episodes(channel["id"], PAGE_SIZE + 1, offset)
-        db().want_ja([e["id"] for e in episodes[:PAGE_SIZE]])  # 見た回を訳す
-        episodes = db().episodes(channel["id"], PAGE_SIZE + 1, offset)
         return render(
             request,
             "channel.html",
             channel=channel,
             usage=storage().usage_by_channel()[slug],
-            episodes=with_usage(episodes[:PAGE_SIZE]),
-            next_offset=offset + PAGE_SIZE if len(episodes) > PAGE_SIZE else None,
+            **page_of(show, after, channel["id"]),
         )
 
     @app.post("/channels/{slug}/refresh")
@@ -286,10 +359,10 @@ def create_app(config: Config) -> FastAPI:
         if context["status_rev"] == rev:
             return Response(status_code=204)
         response = templates.TemplateResponse(request, "_status_poll.html", context)
-        _, queue, ja = context["status_rev"].split(".")
-        _, old_queue, old_ja, *_ = [*rev.split("."), "", "", ""]
-        events = ["queue-changed"] * (queue != old_queue) + ["titles-changed"] * (ja != old_ja)
-        if events:
+        names = ("", "queue-changed", "titles-changed", "new-changed")
+        old = [*rev.split("."), "", "", "", ""]
+        parts = zip(names, context["status_rev"].split("."), old, strict=False)
+        if events := [name for name, now, before in parts if name and now != before]:
             response.headers["HX-Trigger"] = ", ".join(events)
         return response
 
@@ -297,6 +370,20 @@ def create_app(config: Config) -> FastAPI:
     async def episode_state(request: Request, episode_id: int):
         [episode] = with_usage([find_episode(episode_id)])
         return templates.TemplateResponse(request, "_episode.html", {"e": episode})
+
+    @app.get("/new-count")
+    async def new_count():
+        return PlainTextResponse(str(db().count_new() or ""))
+
+    @app.get("/refresh")
+    async def refresh_state(request: Request):
+        """新着の取得の状況。"""
+        return templates.TemplateResponse(request, "_refresh.html", refresh_context())
+
+    @app.post("/refresh")
+    async def refresh_all():
+        app.state.refresher.refresh_all()
+        return _changed("refresh-changed")
 
     @app.get("/episodes/{episode_id}/info")
     async def episode_info(request: Request, episode_id: int, state: str = ""):
@@ -328,6 +415,24 @@ def create_app(config: Config) -> FastAPI:
     async def convert(episode_id: int):
         find_episode(episode_id)
         db().enqueue(episode_id)
+        return _changed(f"episode-{episode_id}")
+
+    @app.post("/convert")
+    async def convert_many(ids: Annotated[list[int], Form()]):
+        """チェックを付けた回を、まとめて変換に入れる。"""
+        for i in ids:
+            db().enqueue(i)
+        return _changed(*(f"episode-{i}" for i in ids))
+
+    @app.post("/seen")
+    async def mark_all_seen():
+        db().mark_seen()
+        return _go("/")
+
+    @app.post("/episodes/{episode_id}/seen")
+    async def mark_seen(episode_id: int):
+        find_episode(episode_id)
+        db().mark_seen(episode_id)
         return _changed(f"episode-{episode_id}")
 
     @app.post("/episodes/{episode_id}/cancel")
@@ -391,7 +496,7 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/channels/{slug}/delete-media")
     async def delete_media(slug: str):
         storage().delete_media(find_channel(slug))
-        return _changed(**{"HX-Refresh": "true"})
+        return _go(f"/channels/{slug}")
 
     @app.get("/channels/{slug}/delete")
     async def confirm_delete_channel(request: Request, slug: str):
@@ -407,7 +512,7 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/channels/{slug}/delete")
     async def delete_channel(slug: str):
         storage().delete_channel(find_channel(slug))
-        return _changed(**{"HX-Redirect": "/"})
+        return _go("/channels")
 
     # ---- フィード ----
 

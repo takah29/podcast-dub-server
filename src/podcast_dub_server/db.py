@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS episodes (
 );
 CREATE INDEX IF NOT EXISTS episodes_by_state ON episodes (state, queue_pos);
 CREATE INDEX IF NOT EXISTS episodes_by_date ON episodes (channel_id, published_at);
+CREATE INDEX IF NOT EXISTS episodes_new ON episodes (is_new) WHERE is_new;
 """
 
 # 後から足した列。古い DB には起動時に加える
@@ -76,6 +77,9 @@ SELECT e.*, c.slug, c.title AS channel_title, c.image_url AS channel_image_url,
   {PENDING} AS ja_pending
 FROM episodes e JOIN channels c ON c.id = e.channel_id
 """
+
+# 一覧の絞り込み
+SHOW = {"all": "1", "new": "e.is_new", "todo": "e.state != 'done'", "done": "e.state = 'done'"}
 
 HEAD = "(SELECT COALESCE(MIN(queue_pos), 0) - 1 FROM episodes WHERE state = 'queued')"
 TAIL = "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM episodes WHERE state = 'queued')"
@@ -235,11 +239,32 @@ class Database:
             (state, channel_id),
         ).fetchall()
 
-    def episodes(self, channel_id: int, limit: int, offset: int) -> list[sqlite3.Row]:
+    def episodes(
+        self, limit: int, channel_id: int | None = None, show: str = "all", after: int | None = None
+    ) -> list[sqlite3.Row]:
+        """公開日の新しい順。show は SHOW の名前、after はこの id の回の次から。
+
+        件数ではなく回で区切るので、読み進める間に新着や状態が変わっても、抜けや重なりが出ない。
+        """
         return self.conn.execute(
-            EPISODES + "WHERE e.channel_id = ? ORDER BY e.published_at DESC, e.id LIMIT ? OFFSET ?",
-            (channel_id, limit, offset),
+            EPISODES
+            + f"""WHERE (?1 IS NULL OR e.channel_id = ?1) AND {SHOW[show]}
+                AND (?2 IS NULL OR (COALESCE(e.published_at, 0), -e.id) <
+                     (SELECT COALESCE(published_at, 0), -id FROM episodes WHERE id = ?2))
+                ORDER BY COALESCE(e.published_at, 0) DESC, e.id LIMIT ?3""",
+            (channel_id, after, limit),
         ).fetchall()
+
+    # ---- 新着の印 ----
+
+    def count_new(self) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM episodes WHERE is_new").fetchone()[0]
+
+    def mark_seen(self, episode_id: int | None = None) -> None:
+        """1つの回か、すべての回を確認済みにする。"""
+        self.conn.execute(
+            "UPDATE episodes SET is_new = 0 WHERE is_new AND (?1 IS NULL OR id = ?1)", (episode_id,)
+        )
 
     def done_episodes(self, channel_id: int | None = None) -> list[sqlite3.Row]:
         """変換済みの回。番組ごとなら公開日の、全番組なら変換した日時の新しい順。"""
