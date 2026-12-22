@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from email.utils import format_datetime
 
+from . import artwork
 from .source_feed import clean_text
 
 ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
@@ -69,6 +70,8 @@ def build_feed(
         _add(
             item,
             f"{{{ITUNES}}}image",
-            href=e["image_url"] or e["channel_image_url"] or default_image,
+            href=artwork.feed_url(base_url, e)
+            if e["image_url"]
+            else e["channel_image_url"] or default_image,
         )
     return ET.tostring(rss, encoding="utf-8", xml_declaration=True)

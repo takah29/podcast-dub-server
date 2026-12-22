@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import logging
 import sqlite3
 import time
 from datetime import datetime
@@ -20,12 +21,13 @@ from urllib.parse import quote, urlsplit
 import httpx
 import segno
 from fastapi import FastAPI, Form, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from starlette.datastructures import Headers
 
+from . import artwork
 from .config import Config
 from .converter import STAGES, Converter
 from .db import SHOW, Database
@@ -35,6 +37,8 @@ from .search import SearchError, search
 from .source_feed import FeedError, fetch_feed
 from .storage import ConvertingError, Storage
 from .translator import Translator
+
+log = logging.getLogger(__name__)
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 50
@@ -521,6 +525,26 @@ def create_app(config: Config) -> FastAPI:
             build_feed(config.base_url, episodes, channel),
             media_type="application/rss+xml; charset=utf-8",
         )
+
+    @app.api_route("/artwork/{episode_id}-{version}.jpg", methods=["GET", "HEAD"])
+    async def episode_artwork(episode_id: int, version: str):
+        episode = db().episode(episode_id)
+        if not episode or episode["state"] != "done" or not episode["image_url"]:
+            raise HTTPException(404)
+        # 初めて頼まれたときに作る。作れなければ、元の画像に任せる
+        path = artwork.cache_path(config.media_dir, episode)
+        if not path.exists():
+            try:
+                image = await artwork.make(app.state.http, episode["image_url"])
+            except artwork.ArtworkError as e:
+                log.warning("画像を用意できません: %s %s", episode["title"], e)
+                return RedirectResponse(episode["image_url"], status_code=302)
+            # 待つ間に回が削除されていたら、保存しない。画面から消せないファイルが残るため
+            now = db().episode(episode_id)
+            if not now or now["state"] != "done":
+                raise HTTPException(404)
+            artwork.save(path, image)
+        return FileResponse(path, media_type="image/jpeg")
 
     # @app.get は HEAD に 405 を返すので、明示的に登録する
     @app.api_route("/feeds/all.xml", methods=["GET", "HEAD"])

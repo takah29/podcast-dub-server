@@ -100,6 +100,53 @@ def test_control_characters_do_not_break_feed(service, client, origin, config):
     assert items(client, slug)[0].findtext("description") == "xy"
 
 
+def set_image(config, url):
+    with sqlite3.connect(config.data_dir / "app.db") as con:
+        con.execute("UPDATE episodes SET image_url = ? WHERE guid = 'ep-3'", (url,))
+
+
+def image_path(client, slug):
+    url = items(client, slug)[0].find(f"{ITUNES}image").get("href")
+    assert url.startswith(f"{BASE_URL}/artwork/") and url.endswith(".jpg")
+    return url.removeprefix(BASE_URL)
+
+
+def test_artwork_is_small_jpeg(service, client, origin, config):
+    slug = service.add(origin.feed_url)
+    service.convert("ep-3")
+    # 大きい画像(cover.png は 1400×1400)
+    cover = client.get("/static/cover.png").content
+    set_image(config, origin.put("/art.jpg?x=1", cover))
+    path = image_path(client, slug)
+    assert image_path(client, "all") == path
+    r = client.get(path)
+    assert (r.status_code, r.headers["content-type"]) == (200, "image/jpeg")
+    assert r.content[:3] == b"\xff\xd8\xff" and len(r.content) < 200_000
+    # 2回目は元の画像を取りに行かない
+    count = origin.paths().count("/art.jpg?x=1")
+    assert client.get(path).content == r.content and client.head(path).status_code == 200
+    assert origin.paths().count("/art.jpg?x=1") == count == 1
+
+    # 元の画像が変わったら、別の URL になる
+    set_image(config, origin.put("/new.png", cover))
+    assert image_path(client, slug) != path
+
+    # 日本語版を削除すると、画像も消える
+    assert service.act("ep-3", "delete-ja").status_code == 204
+    assert not list((config.media_dir / slug).iterdir())
+    assert client.get(path).status_code == 404
+
+
+def test_artwork_falls_back_to_original(service, client, origin, config):
+    slug = service.add(origin.feed_url)
+    service.convert("ep-3")
+    for url in (origin.url + "/missing.jpg", origin.put("/broken.jpg", b"not an image")):
+        set_image(config, url)
+        r = client.get(image_path(client, slug), follow_redirects=False)
+        assert (r.status_code, r.headers["location"]) == (302, url)
+    assert not list((config.media_dir / slug).glob("*.jpg*"))
+
+
 def test_range_and_head(service, client, origin):
     slug = service.add(origin.feed_url)
     service.convert("ep-3")
