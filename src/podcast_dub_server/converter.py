@@ -140,11 +140,11 @@ class Converter:
         source = await self._prepare_source(episode, work)
         meta = await self._prepare_meta(episode, work)
         if self.gpu.locked():
-            self.db.set_waiting(episode["id"], "タイトルと説明の翻訳の終了待ち")
+            self.db.set_waiting(episode["id"], "ほかの回のタイトルと説明の翻訳の終了待ち")
         async with self.gpu:
             # 変換が終わったとき、フィードに日本語で載るように
             if self.db.episode(episode["id"])["ja_pending"]:
-                self.db.set_waiting(episode["id"], "タイトルと説明を翻訳中")
+                self.db.set_waiting(episode["id"], "この回のタイトルと説明を翻訳中")
                 await self.translator.translate_episode(episode)
             self.db.set_waiting(episode["id"], None)
             while (code := await self._run_engine(episode, source, work, meta)) == engine.BUSY:
