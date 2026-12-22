@@ -1,0 +1,390 @@
+"""Web アプリ。画面、フィード、音声の配信。
+
+画面の部分更新は HTMX で行う。操作のルートは中身を返さず、HX-Trigger で「何が変わったか」だけを
+知らせ、画面の各部分が自分で取り直す。変わっていない部分には触らないので、再生が途切れない。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import FastAPI, Form, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.datastructures import Headers
+
+from .config import Config
+from .converter import STAGES, Converter
+from .db import Database
+from .refresher import Refresher
+from .rss import build_feed
+from .source_feed import FeedError, fetch_feed
+from .storage import ConvertingError, Storage
+
+HERE = Path(__file__).parent
+PAGE_SIZE = 50
+
+templates = Jinja2Templates(directory=HERE / "templates")
+
+
+def _format_date(ts: int | None) -> str:
+    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts else ""
+
+
+def _format_duration(seconds: float | None) -> str:
+    if not seconds:
+        return ""
+    minutes, s = divmod(round(seconds), 60)
+    h, m = divmod(minutes, 60)
+    return f"{h}:{m:02}:{s:02}" if h else f"{m}:{s:02}"
+
+
+def _format_size(size: int) -> str:
+    """1000 進の MB / GB。0 なら空。"""
+    if not size:
+        return ""
+    if size >= 999_950_000:
+        return f"{size / 1e9:.1f} GB"
+    return f"{max(size / 1e6, 0.1):.1f} MB"
+
+
+def _format_estimate(seconds: int | None) -> str:
+    """変換にかかる時間の目安。元の長さの 1.3〜2 倍。"""
+    if not seconds:
+        return ""
+    low, high = (max(round(seconds * x / 60), 1) for x in (1.3, 2))
+    return f"約 {low}〜{high} 分"
+
+
+def _format_stage(episode: sqlite3.Row) -> str:
+    """「ステージ 6/7:読み上げ 120/480」。始まっていなければ空。"""
+    if episode["stage"] not in STAGES:
+        return ""
+    n = list(STAGES).index(episode["stage"]) + 1
+    label = f"ステージ {n}/{len(STAGES)}:{STAGES[episode['stage']]}"
+    return f"{label} {episode['progress']}" if episode["progress"] else label
+
+
+templates.env.filters.update(
+    date=_format_date,
+    duration=_format_duration,
+    size=_format_size,
+    estimate=_format_estimate,
+    stage=_format_stage,
+)
+
+
+class SameOriginOnly:
+    """別サイトのページからの、変換や削除の要求を断る。ログイン認証がないため。
+
+    Sec-Fetch-Site は、HTTP の LAN 内のアドレスにはブラウザが送らないので使えない。
+    Origin が無いのは、ブラウザ以外(curl など)からの要求。
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD"):
+            headers = Headers(scope=scope)
+            origin = headers.get("origin")
+            if origin is not None and urlsplit(origin).netloc != headers.get("host"):
+                response = PlainTextResponse("別のサイトからの操作は受け付けません", 403)
+                return await response(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
+def _changed(*events: str, **headers: str) -> Response:
+    """操作が済んだことと、取り直してほしい部分を画面に知らせる。"""
+    return Response(
+        status_code=204,
+        headers={"HX-Trigger": ", ".join((*events, "refresh-status"))} | headers,
+    )
+
+
+def create_app(config: Config) -> FastAPI:
+    config.media_dir.mkdir(parents=True, exist_ok=True)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI):
+        db = Database(config.data_dir / "app.db")
+        async with httpx.AsyncClient(follow_redirects=True, timeout=30) as http:
+            converter = Converter(config, db, http)
+            converter.recover()
+            refresher = Refresher(config, db, http)
+            app.state.db, app.state.http, app.state.converter = db, http, converter
+            app.state.refresher, app.state.storage = refresher, Storage(config, db)
+            # 取得を待たずに、画面とフィードの配信を始める
+            refreshing = asyncio.create_task(refresher.run())
+            yield
+            refreshing.cancel()
+            await asyncio.wait([refreshing])
+            await converter.shutdown()
+        db.close()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(SameOriginOnly)
+    app.mount("/static", StaticFiles(directory=HERE / "static"))
+    app.mount("/media", StaticFiles(directory=config.media_dir))
+
+    # DB の接続はイベントループのスレッドだけで使うので、ルートはすべて async def にする
+
+    def db() -> Database:
+        return app.state.db
+
+    def converter() -> Converter:
+        return app.state.converter
+
+    def storage() -> Storage:
+        return app.state.storage
+
+    @app.exception_handler(ConvertingError)
+    async def converting(request: Request, exc: ConvertingError):
+        return PlainTextResponse("先に変換を停止してください", 409)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException):
+        return PlainTextResponse(exc.detail, exc.status_code)
+
+    def status_context() -> dict:
+        """ヘッダーに出すキューの状態。rev は、前に渡したものから変わったかの判定に使う。"""
+        queued = db().in_state("queued")
+        current = db().in_state("converting")
+        body = templates.get_template("_status.html").render(
+            queued=queued,
+            current=current[0] if current else None,
+            failed=len(db().in_state("failed")),
+            running=converter().running,
+            stopping=converter().stopping,
+        )
+        digest = (hashlib.sha1(x.encode()).hexdigest()[:12] for x in (body, db().queue_signature()))
+        return {"status_body": body, "status_rev": ".".join(digest)}
+
+    def render(request: Request, name: str, status_code: int = 200, **context) -> HTMLResponse:
+        context |= {"base_url": config.base_url} | status_context()
+        return templates.TemplateResponse(request, name, context, status_code=status_code)
+
+    def find_channel(slug: str) -> sqlite3.Row:
+        if channel := db().channel(slug):
+            return channel
+        raise HTTPException(404, "番組がありません")
+
+    def find_episode(episode_id: int) -> sqlite3.Row:
+        if episode := db().episode(episode_id):
+            return episode
+        raise HTTPException(404, "この回はありません")
+
+    def with_usage(episodes: list[sqlite3.Row]) -> list[dict]:
+        return [dict(e) | {"usage": storage().episode_usage(e)} for e in episodes]
+
+    # ---- 画面 ----
+
+    def render_index(request: Request, status_code: int = 200, **context) -> HTMLResponse:
+        usage = storage().usage_by_channel()
+        return render(
+            request,
+            "index.html",
+            status_code,
+            channels=db().channels(),
+            usage=usage,
+            media_total=sum(u.media for u in usage.values()),
+            work_total=sum(u.work for u in usage.values()),
+            disk_free=storage().disk_free(),
+            **context,
+        )
+
+    @app.get("/")
+    async def index(request: Request):
+        return render_index(request)
+
+    @app.post("/")
+    async def add_channel(request: Request, feed_url: str = Form()):
+        feed_url = feed_url.strip()
+        channel = db().channel_by_url(feed_url)
+        if not channel:
+            try:
+                feed = await fetch_feed(app.state.http, feed_url)
+            except FeedError as e:
+                return render_index(request, 400, error=str(e), feed_url=feed_url)
+            # 取得を待つ間に、同じ番組が追加されていることがある
+            channel = db().channel_by_url(feed_url)
+        slug = channel["slug"] if channel else db().add_channel(feed_url, feed)
+        return RedirectResponse(f"/channels/{slug}", status_code=303)
+
+    @app.get("/channels/{slug}")
+    async def show_channel(request: Request, slug: str, offset: int = 0):
+        channel = find_channel(slug)
+        offset = max(offset, 0)
+        episodes = db().episodes(channel["id"], PAGE_SIZE + 1, offset)
+        return render(
+            request,
+            "channel.html",
+            channel=channel,
+            usage=storage().usage_by_channel()[slug],
+            episodes=with_usage(episodes[:PAGE_SIZE]),
+            next_offset=offset + PAGE_SIZE if len(episodes) > PAGE_SIZE else None,
+        )
+
+    @app.post("/channels/{slug}/refresh")
+    async def refresh_channel(slug: str):
+        await app.state.refresher.refresh(find_channel(slug))
+        return RedirectResponse(f"/channels/{slug}", status_code=303)
+
+    @app.get("/done")
+    async def show_done(request: Request, sort: str = "date"):
+        episodes = with_usage(db().done_episodes())
+        if sort == "size":
+            episodes.sort(key=lambda e: e["usage"].total, reverse=True)
+        return render(request, "done.html", episodes=episodes, sort=sort)
+
+    @app.get("/queue")
+    async def show_queue(request: Request):
+        # 画面全体でも、一覧の部分だけの取り直しでも、同じものを返す(hx-select で切り出す)
+        return render(
+            request,
+            "queue.html",
+            queued=with_usage(db().in_state("queued")),
+            failed=with_usage(db().in_state("failed")),
+            current=db().in_state("converting"),
+        )
+
+    # ---- 部分更新 ----
+
+    @app.get("/status")
+    async def status(request: Request, rev: str = ""):
+        """2 秒ごとに呼ばれる。変わっていなければ何も返さず、押しかけのボタンを差し替えない。"""
+        context = status_context()
+        if context["status_rev"] == rev:
+            return Response(status_code=204)
+        response = templates.TemplateResponse(request, "_status_poll.html", context)
+        if context["status_rev"].split(".")[1] != rev.partition(".")[2]:
+            response.headers["HX-Trigger"] = "queue-changed"
+        return response
+
+    @app.get("/episodes/{episode_id}")
+    async def episode_state(request: Request, episode_id: int):
+        [episode] = with_usage([find_episode(episode_id)])
+        return templates.TemplateResponse(request, "_episode.html", {"e": episode})
+
+    # ---- キューの操作。既にその状態になっていれば、何もせずに今の状態を見せる ----
+
+    @app.post("/queue/start")
+    async def start_queue():
+        converter().start()
+        return _changed()
+
+    @app.post("/queue/stop")
+    async def stop_queue():
+        converter().request_stop()
+        return _changed()
+
+    @app.post("/episodes/{episode_id}/convert")
+    async def convert(episode_id: int):
+        find_episode(episode_id)
+        db().enqueue(episode_id)
+        return _changed(f"episode-{episode_id}")
+
+    @app.post("/episodes/{episode_id}/cancel")
+    async def cancel(episode_id: int):
+        find_episode(episode_id)
+        db().cancel(episode_id)
+        return _changed(f"episode-{episode_id}")
+
+    @app.post("/episodes/{episode_id}/top")
+    async def move_to_head(episode_id: int):
+        find_episode(episode_id)
+        db().move_to_head(episode_id)
+        return _changed(f"episode-{episode_id}")
+
+    # ---- 削除。GET で件数と空く容量を見せて確かめ、POST で実行する ----
+
+    def confirm(request: Request, title: str, note: str, count: int, size: int) -> HTMLResponse:
+        context = {"title": title, "note": note, "count": count, "size": size}
+        return templates.TemplateResponse(request, "_confirm.html", context)
+
+    @app.get("/episodes/{episode_id}/delete-ja")
+    async def confirm_delete_ja(request: Request, episode_id: int):
+        episode = find_episode(episode_id)
+        storage().check_episode(episode)
+        note = f"「{episode['title']}」は一覧に残り、未変換に戻ります。フィードからは消えます。"
+        size = storage().episode_usage(episode).total
+        return confirm(request, "日本語版を削除", note, 1, size)
+
+    @app.post("/episodes/{episode_id}/delete-ja")
+    async def delete_ja(episode_id: int):
+        storage().delete_ja(find_episode(episode_id))
+        return _changed(f"episode-{episode_id}")
+
+    @app.get("/episodes/{episode_id}/delete-work")
+    async def confirm_delete_work(request: Request, episode_id: int):
+        episode = find_episode(episode_id)
+        storage().check_episode(episode)
+        note = f"「{episode['title']}」を次に変換するときは、最初からになります。"
+        size = storage().episode_usage(episode).work
+        return confirm(request, "途中データを削除", note, 1, size)
+
+    @app.post("/episodes/{episode_id}/delete-work")
+    async def delete_work(episode_id: int):
+        storage().delete_work(find_episode(episode_id))
+        # 待機中の回は状態も順番も変わらないので、/status では気づけない
+        return _changed(f"episode-{episode_id}", "queue-changed")
+
+    @app.get("/channels/{slug}/delete-media")
+    async def confirm_delete_media(request: Request, slug: str):
+        channel = find_channel(slug)
+        storage().check_channel(channel)
+        note = (
+            f"「{channel['title']}」の日本語版と途中データをすべて消し、待機中の回もキューから"
+            "外します。購読、一覧、話者の声と読み方の辞書は残ります。"
+        )
+        count, size = storage().converted(channel)
+        return confirm(request, "変換データをすべて削除", note, count, size)
+
+    @app.post("/channels/{slug}/delete-media")
+    async def delete_media(slug: str):
+        storage().delete_media(find_channel(slug))
+        return _changed(**{"HX-Refresh": "true"})
+
+    @app.get("/channels/{slug}/delete")
+    async def confirm_delete_channel(request: Request, slug: str):
+        channel = find_channel(slug)
+        storage().check_channel(channel)
+        note = (
+            f"「{channel['title']}」の購読、一覧、日本語版、途中データ、話者の声と読み方の辞書を"
+            "すべて消します。この番組のフィードの URL は使えなくなります。"
+        )
+        count, size = storage().converted(channel, with_show=True)
+        return confirm(request, "番組を削除", note, count, size)
+
+    @app.post("/channels/{slug}/delete")
+    async def delete_channel(slug: str):
+        storage().delete_channel(find_channel(slug))
+        return _changed(**{"HX-Redirect": "/"})
+
+    # ---- フィード ----
+
+    def feed_response(episodes: list[sqlite3.Row], channel: sqlite3.Row | None = None) -> Response:
+        return Response(
+            build_feed(config.base_url, episodes, channel),
+            media_type="application/rss+xml; charset=utf-8",
+        )
+
+    # @app.get は HEAD に 405 を返すので、明示的に登録する
+    @app.api_route("/feeds/all.xml", methods=["GET", "HEAD"])
+    async def all_feed():
+        return feed_response(db().done_episodes())
+
+    @app.api_route("/feeds/{slug}.xml", methods=["GET", "HEAD"])
+    async def channel_feed(slug: str):
+        channel = find_channel(slug)
+        return feed_response(db().done_episodes(channel["id"]), channel)
+
+    return app

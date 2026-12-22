@@ -1,0 +1,18 @@
+# スマホから見える、この PC の URL。フィードの中の音声の URL になる
+base_url = "http://192.168.1.10:8710"
+port = 8710
+
+# データの置き場所
+# data_dir = "~/.local/share/podcast-dub-server"
+
+# 新着を取得する間隔(分)
+# refresh_interval_min = 60
+
+# 変換が終わった回の作業ファイル(1話で 1GB 近く)を残す
+# keep_workdir = true
+
+[engine]
+# 既定は、同じ venv の dub
+# command = "/path/to/dub"
+# エンジンの --config に渡す YAML
+# config = "~/dub.yaml"

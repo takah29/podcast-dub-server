@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}キュー{% endblock %}
+{% block main %}
+<h1>キュー</h1>
+<div id="queue" hx-get="/queue" hx-select="#queue" hx-swap="outerHTML" hx-trigger="queue-changed from:body">
+{% for e in current %}
+<h2>変換中</h2>
+<p><small>{{ e.channel_title }}</small> <strong>{{ e.title }}</strong> <small>{{ e.duration | estimate }}</small></p>
+{% endfor %}
+<h2>待っている回</h2>
+<ul class="list">
+{% for e in queued %}
+  <li>
+    <small>{{ e.channel_title }}・{{ e.duration | duration }} {{ e.duration | estimate }}</small>
+    <strong>{{ e.title }}</strong>
+    {% if e.stage %}<span>途中まで済み({{ e | stage }})</span>{% endif %}
+    <div class="state">
+      {% if not loop.first %}<button hx-post="/episodes/{{ e.id }}/top" hx-swap="none">先頭へ</button>{% endif %}
+      <button hx-post="/episodes/{{ e.id }}/cancel" hx-swap="none">取り消し</button>
+      {% if e.usage.work %}
+      <button hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-select="unset" hx-swap="innerHTML">途中データを削除</button>
+      <small>途中データ {{ e.usage.work | size }}</small>
+      {% endif %}
+    </div>
+  </li>
+{% else %}
+  <li>ありません。</li>
+{% endfor %}
+</ul>
+{% if failed %}
+<h2>失敗した回</h2>
+<ul class="list">
+{% for e in failed %}
+  <li>
+    <small>{{ e.channel_title }}{% if e.stage %}・{{ e | stage }}{% endif %}</small>
+    <strong>{{ e.title }}</strong>
+    <pre class="error">{{ e.error }}</pre>
+    <div class="state">
+      <button hx-post="/episodes/{{ e.id }}/convert" hx-swap="none">再試行</button>
+      {% if e.usage.work %}
+      <button hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-select="unset" hx-swap="innerHTML">途中データを削除</button>
+      <small>途中データ {{ e.usage.work | size }}</small>
+      {% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.6; }
+header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center;
+  padding: .5rem 1rem; border-bottom: 1px solid #8886; }
+main { max-width: 48rem; margin: 0 auto; padding: 0 1rem 2rem; overflow-wrap: anywhere; }
+.add { display: flex; gap: .5rem; }
+.add input { flex: 1; min-width: 0; font-size: 1rem; }
+button { font-size: 1rem; padding: .4rem 1rem; }
+.list { list-style: none; padding: 0; }
+.list li { display: grid; gap: .3rem; justify-items: start; padding: .8rem 0;
+  border-bottom: 1px solid #8884; }
+audio { max-width: 100%; vertical-align: middle; }
+.description, pre { white-space: pre-wrap; margin: 0; }
+.error { color: #d33; }
+header, nav, #status, .state { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+header { position: sticky; top: 0; background: Canvas; z-index: 1; }
+dialog { max-width: 32rem; overflow-wrap: anywhere; }
+dialog form { display: flex; gap: 1rem; justify-content: flex-end; }
+.danger { color: #d33; }

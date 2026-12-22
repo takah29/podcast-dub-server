@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Podcast Dub{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <nav><a href="/">番組</a> <a href="/done">変換済み</a> <a href="/queue">キュー</a></nav>
+  {% include "_status_poll.html" %}
+</header>
+<main>{% block main %}{% endblock %}</main>
+<dialog id="dialog"></dialog>
+</body>
+</html>

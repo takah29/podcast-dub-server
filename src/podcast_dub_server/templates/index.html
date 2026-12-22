@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>番組一覧</h1>
+<form method="post" action="/" class="add">
+  <input type="url" name="feed_url" value="{{ feed_url }}" placeholder="番組の RSS の URL" required>
+  <button>追加</button>
+</form>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p>
+  {% if media_total + work_total %}使用中 {{ (media_total + work_total) | size }}
+  ({% if media_total %}変換済み {{ media_total | size }}{% endif %}
+  {%- if media_total and work_total %}、{% endif %}
+  {%- if work_total %}途中データ {{ work_total | size }}{% endif %})・{% endif %}
+  ディスクの空き {{ disk_free | size }}
+</p>
+<ul class="list">
+{% for c in channels %}
+  <li>
+    <a href="/channels/{{ c.slug }}">{{ c.title }}</a>
+    <small>全 {{ c.episodes }} 件・変換済み {{ c.done }} 件
+      {%- if usage[c.slug].total %}・{{ usage[c.slug].total | size }}{% endif %}</small>
+  </li>
+{% else %}
+  <li>まだ番組がありません。</li>
+{% endfor %}
+</ul>
+<p>全番組のフィード: <code>{{ base_url }}/feeds/all.xml</code></p>
+{% endblock %}

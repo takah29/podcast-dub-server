@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}変換済み{% endblock %}
+{% block main %}
+<h1>変換済み</h1>
+<p>全番組のフィード: <code>{{ base_url }}/feeds/all.xml</code></p>
+<p>並び順:
+  {% if sort == "size" %}<a href="/done">変換の新しい順</a> / <strong>容量の大きい順</strong>
+  {% else %}<strong>変換の新しい順</strong> / <a href="/done?sort=size">容量の大きい順</a>{% endif %}
+</p>
+<ul class="list">
+{% for e in episodes %}
+  <li>
+    <small>{{ e.channel_title }}・{{ e.published_at | date }} {{ e.ja_duration | duration }}</small>
+    <strong>{{ e.title }}</strong>
+    {% include "_episode.html" %}
+  </li>
+{% else %}
+  <li>まだありません。</li>
+{% endfor %}
+</ul>
+{% endblock %}

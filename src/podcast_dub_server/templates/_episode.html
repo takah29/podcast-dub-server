@@ -1,0 +1,25 @@
+{# 回の状態とボタン。原音のプレーヤーは含めない(差し替えで再生が止まるため) #}
+<div id="episode-{{ e.id }}" class="state" hx-get="/episodes/{{ e.id }}" hx-swap="outerHTML"
+     hx-trigger="episode-{{ e.id }} from:body
+                 {%- if e.state in ('queued', 'converting') %}, queue-changed from:body{% endif %}">
+  {% if e.state == "done" %}
+  <label>日本語版{% if e.fallback %}(一部を標準音声で代替){% endif %}
+    <audio controls preload="none" src="/media/{{ e.slug }}/{{ e.id }}.mp3"></audio></label>
+  <button hx-get="/episodes/{{ e.id }}/delete-ja" hx-target="#dialog" hx-swap="innerHTML">日本語版を削除</button>
+  <small>{{ e.usage.total | size }}</small>
+  {% elif e.state == "converting" %}
+  <span>変換中</span>
+  {% else %}
+  {% if e.state == "queued" %}
+  <span>変換待ち</span>
+  <button hx-post="/episodes/{{ e.id }}/cancel" hx-swap="none">取り消し</button>
+  {% else %}
+  {% if e.state == "failed" %}<pre class="error">{{ e.error }}</pre>{% endif %}
+  <button hx-post="/episodes/{{ e.id }}/convert" hx-swap="none">{{ "再試行" if e.state == "failed" else "変換" }}</button>
+  {% endif %}
+  {% if e.usage.work %}
+  <button hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-swap="innerHTML">途中データを削除</button>
+  <small>途中データ {{ e.usage.work | size }}</small>
+  {% endif %}
+  {% endif %}
+</div>

@@ -1,0 +1,2 @@
+<div id="status" hx-get="/status?rev={{ status_rev }}" hx-swap="outerHTML"
+     hx-trigger="every 2s, refresh-status from:body">{{ status_body | safe }}</div>
