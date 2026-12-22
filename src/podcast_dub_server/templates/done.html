@@ -3,14 +3,15 @@
 {% block main %}
 <h1>変換済み</h1>
 {% with label = "全番組のフィード", url = base_url ~ "/feeds/all.xml" %}{% include "_feed_url.html" %}{% endwith %}
-<p {{ NAV }}>並び順:
-  {% if sort == "size" %}<a href="/done">変換の新しい順</a> / <strong>容量の大きい順</strong>
-  {% else %}<strong>変換の新しい順</strong> / <a href="/done?sort=size">容量の大きい順</a>{% endif %}
-</p>
-<ul class="list">
+<div class="tabs" {{ NAV }}>
+  <a href="/done"{% if sort != "size" %} aria-current="true"{% endif %}>新しい順</a>
+  <a href="/done?sort=size"{% if sort == "size" %} aria-current="true"{% endif %}>容量の大きい順</a>
+</div>
+<ul class="list plain">
+{% if episodes %}{% include "_head.html" %}{% endif %}
 {% for e in episodes %}{% include "_row.html" %}
 {% else %}
-  <li>まだありません。</li>
+  <li class="empty">まだありません。「新着」や「番組」で、聴きたい回の「変換」を押してください。</li>
 {% endfor %}
 </ul>
 {% endblock %}

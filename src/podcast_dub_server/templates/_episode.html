@@ -1,26 +1,37 @@
-{# 回の状態とボタン #}
+{# 回の状態とボタン。行の升目に直接並べる(display: contents) #}
+{% set names = {"none": "未変換", "queued": "変換待ち", "converting": "変換中", "done": "変換済み", "failed": "失敗"} %}
+{% set image = e.image_url or e.channel_image_url or "" %}
 <div id="episode-{{ e.id }}" class="state" hx-get="/episodes/{{ e.id }}" hx-swap="outerHTML"
      hx-trigger="episode-{{ e.id }} from:body
                  {%- if e.state in ('queued', 'converting') %}, queue-changed from:body{% endif %}">
-  {% if e.is_new %}<span class="new">新着</span>{% endif %}
-  {% if e.state == "done" %}
-  <button type="button" class="primary" data-play="/media/{{ e.slug }}/{{ e.id }}.mp3" data-title="{{ e | shown_title }}(日本語版)" data-episode="{{ e.id }}">▶ 日本語版</button>
-  <small>{{ e.ja_duration | duration }}・{{ e.usage.total | size }}{% if e.fallback %}・一部を標準音声で代替{% endif %}</small>
-  <button hx-get="/episodes/{{ e.id }}/delete-ja" hx-target="#dialog" hx-swap="innerHTML">日本語版を削除</button>
-  {% elif e.state == "converting" %}
-  <span>変換中</span>
-  {% else %}
-  {% if e.state == "queued" %}
-  <span>変換待ち</span>
-  <button hx-post="/episodes/{{ e.id }}/cancel" hx-swap="none">取り消し</button>
-  {% else %}
+  {% if e.state in ("none", "failed") %}
+  <label class="check"><input type="checkbox" name="ids" value="{{ e.id }}" aria-label="選ぶ"></label>
+  {% endif %}
+  <div class="status">
+    <span class="chip {{ e.state }}">{{ names[e.state] }}</span>
+    {% if e.is_new %}<span class="chip new">新着</span>{% endif %}
+    {% if e.state == "done" %}
+    <small>{{ e.ja_duration | duration }}・{{ e.usage.total | size }}</small>
+    {% if e.fallback %}<small>一部を標準音声で代替</small>{% endif %}
+    {% elif e.usage.work and e.state != "converting" %}
+    <small>途中データ {{ e.usage.work | size }}</small>
+    {% endif %}
+  </div>
+  <div class="actions">
+    {% if e.state == "done" %}
+    <button type="button" class="primary" data-play="/media/{{ e.slug }}/{{ e.id }}.mp3" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">{{ icon("play") }}日本語版</button>
+    {% elif e.state == "queued" %}
+    <button hx-post="/episodes/{{ e.id }}/cancel" hx-swap="none">取り消し</button>
+    {% elif e.state != "converting" %}
+    <button hx-post="/episodes/{{ e.id }}/convert" hx-swap="none">{{ "再試行" if e.state == "failed" else "変換" }}</button>
+    {% endif %}
+    <button type="button" class="quiet" data-play="{{ e.audio_url }}" data-title="{{ e | shown_title }}(原音)" data-image="{{ image }}" data-episode="{{ e.id }}">{{ icon("play") }}原音</button>
+    {% if e.state == "done" or (e.usage.work and e.state != "converting") %}
+    {% set what = ("ja", "日本語版") if e.state == "done" else ("work", "途中データ") %}
+    <details class="menu"><summary aria-label="その他の操作">{{ icon("more") }}</summary><div>
+      <button class="danger" hx-get="/episodes/{{ e.id }}/delete-{{ what[0] }}" hx-target="#dialog" hx-swap="innerHTML">{{ what[1] }}を削除</button>
+    </div></details>
+    {% endif %}
+  </div>
   {% if e.state == "failed" %}<pre class="error">{{ e.error }}</pre>{% endif %}
-  <button hx-post="/episodes/{{ e.id }}/convert" hx-swap="none">{{ "再試行" if e.state == "failed" else "変換" }}</button>
-  <label class="check"><input type="checkbox" name="ids" value="{{ e.id }}"> 選ぶ</label>
-  {% endif %}
-  {% if e.usage.work %}
-  <button hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-swap="innerHTML">途中データを削除</button>
-  <small>途中データ {{ e.usage.work | size }}</small>
-  {% endif %}
-  {% endif %}
 </div>

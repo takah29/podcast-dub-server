@@ -3,45 +3,86 @@
 {% block main %}
 <h1>キュー</h1>
 <div id="queue" hx-get="/queue" hx-select="#queue" hx-swap="outerHTML" hx-trigger="queue-changed from:body, titles-changed from:body">
-{% for e in current %}
+{% if current %}
 <h2>変換中</h2>
-<p><small>{{ e.channel_title }}</small> <strong>{{ e | shown_title }}</strong> <small>{{ e.duration | estimate }}</small></p>
+<ul class="list plain">
+{% with date = "変換の目安" %}{% include "_head.html" %}{% endwith %}
+{% for e in current %}
+  <li class="episode">
+    {% with image = e.image_url or e.channel_image_url %}{% include "_art.html" %}{% endwith %}
+    <div class="body">
+      <strong>{{ e | shown_title }}</strong>
+      <span class="tag c{{ e.channel_id % 6 }}">{{ e.channel_title }}</span>
+    </div>
+    <div class="status">
+      <span class="chip converting">変換中</span>
+    </div>
+    <span class="date">{{ e.duration | estimate }}</span>
+    <span class="length">{{ e.duration | duration }}</span>
+  </li>
 {% endfor %}
+</ul>
+{% endif %}
 <h2>待っている回</h2>
-<ul class="list">
+{% if queued %}
+<ul class="list plain">
+{% with date = "変換の目安" %}{% include "_head.html" %}{% endwith %}
 {% for e in queued %}
-  <li>
-    <small>{{ e.channel_title }}・{{ e.duration | duration }} {{ e.duration | estimate }}</small>
-    <strong>{{ e | shown_title }}</strong>
-    {% if e.stage %}<span>途中まで済み({{ e | stage }})</span>{% endif %}
-    <div class="state">
+  <li class="episode">
+    {% with image = e.image_url or e.channel_image_url %}{% include "_art.html" %}{% endwith %}
+    <div class="body">
+      <strong>{{ e | shown_title }}</strong>
+      <span class="tag c{{ e.channel_id % 6 }}">{{ e.channel_title }}</span>
+    </div>
+    <div class="status">
+      <span class="chip queued">変換待ち</span>
+      {% if e.stage %}<small>途中まで済み({{ e | stage }})</small>{% endif %}
+      {% if e.usage.work %}<small>途中データ {{ e.usage.work | size }}</small>{% endif %}
+    </div>
+    <span class="date">{{ e.duration | estimate }}</span>
+    <span class="length">{{ e.duration | duration }}</span>
+    <div class="actions">
       {% if not loop.first %}<button hx-post="/episodes/{{ e.id }}/top" hx-swap="none">先頭へ</button>{% endif %}
-      <button hx-post="/episodes/{{ e.id }}/cancel" hx-swap="none">取り消し</button>
+      <button class="quiet" hx-post="/episodes/{{ e.id }}/cancel" hx-swap="none">取り消し</button>
       {% if e.usage.work %}
-      <button hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-select="unset" hx-swap="innerHTML">途中データを削除</button>
-      <small>途中データ {{ e.usage.work | size }}</small>
+      <details class="menu"><summary aria-label="その他の操作">{{ icon("more") }}</summary><div>
+        <button class="danger" hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-select="unset" hx-swap="innerHTML">途中データを削除</button>
+      </div></details>
       {% endif %}
     </div>
   </li>
-{% else %}
-  <li>ありません。</li>
 {% endfor %}
 </ul>
+{% else %}
+<p class="empty">ありません。</p>
+{% endif %}
 {% if failed %}
 <h2>失敗した回</h2>
-<ul class="list">
+<ul class="list plain">
+{% with date = "変換の目安" %}{% include "_head.html" %}{% endwith %}
 {% for e in failed %}
-  <li>
-    <small>{{ e.channel_title }}{% if e.stage %}・{{ e | stage }}{% endif %}</small>
-    <strong>{{ e | shown_title }}</strong>
-    <pre class="error">{{ e.error }}</pre>
-    <div class="state">
+  <li class="episode">
+    {% with image = e.image_url or e.channel_image_url %}{% include "_art.html" %}{% endwith %}
+    <div class="body">
+      <strong>{{ e | shown_title }}</strong>
+      <span class="tag c{{ e.channel_id % 6 }}">{{ e.channel_title }}</span>
+    </div>
+    <div class="status">
+      <span class="chip failed">失敗</span>
+      {% if e.stage %}<small>{{ e | stage }}</small>{% endif %}
+      {% if e.usage.work %}<small>途中データ {{ e.usage.work | size }}</small>{% endif %}
+    </div>
+    <span class="date">{{ e.duration | estimate }}</span>
+    <span class="length">{{ e.duration | duration }}</span>
+    <div class="actions">
       <button hx-post="/episodes/{{ e.id }}/convert" hx-swap="none">再試行</button>
       {% if e.usage.work %}
-      <button hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-select="unset" hx-swap="innerHTML">途中データを削除</button>
-      <small>途中データ {{ e.usage.work | size }}</small>
+      <details class="menu"><summary aria-label="その他の操作">{{ icon("more") }}</summary><div>
+        <button class="danger" hx-get="/episodes/{{ e.id }}/delete-work" hx-target="#dialog" hx-select="unset" hx-swap="innerHTML">途中データを削除</button>
+      </div></details>
       {% endif %}
     </div>
+    <pre class="error">{{ e.error }}</pre>
   </li>
 {% endfor %}
 </ul>

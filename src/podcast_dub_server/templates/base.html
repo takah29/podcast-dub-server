@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2e333e">
 <meta name="htmx-config" content='{"historyCacheSize": 0, "responseHandling": [
   {"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "422", "swap": true},
   {"code": "[45]..", "swap": false, "error": true}]}'>
 <title>{% block title %}Podcast Dub{% endblock %}</title>
 <link rel="icon" href="/static/cover.png">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{ V }}">
 <script src="/static/htmx.min.js" defer></script>
-<script src="/static/app.js" defer></script>
+<script src="/static/app.js?v={{ V }}" defer></script>
 </head>
 <body>
 <header>
+  <a href="/" class="brand" {{ NAV }}><span>{{ icon("mic") }}</span>Podcast Dub</a>
   <nav {{ NAV }}>
-    <a href="/">新着<span class="badge" hx-get="/new-count" hx-trigger="new-changed from:body" hx-target="this" hx-select="unset" hx-swap="innerHTML">{{ new_count or "" }}</span></a>
-    <a href="/channels">番組</a>
-    <a href="/done">変換済み</a>
-    <a href="/queue">キュー</a>
+    <a href="/">{{ icon("new") }}新着<span class="badge" hx-get="/new-count" hx-trigger="new-changed from:body" hx-target="this" hx-select="unset" hx-swap="innerHTML">{{ new_count or "" }}</span></a>
+    <a href="/channels">{{ icon("shows") }}番組</a>
+    <a href="/done">{{ icon("done") }}変換済み</a>
+    <a href="/queue">{{ icon("queue") }}キュー</a>
   </nav>
   {% include "_status_poll.html" %}
 </header>
@@ -26,15 +28,26 @@
 <main id="main" hx-history-elt>{% block main %}{% endblock %}</main>
 <dialog id="dialog"></dialog>
 <footer id="player" hidden>
-  <div id="player-title"></div>
-  <audio id="audio" controls></audio>
-  <div class="row">
-    <button type="button" data-skip="-15">15 秒戻す</button>
-    <button type="button" data-skip="30">30 秒送る</button>
-    <label>速さ
-      <select id="speed">
-        {% for x in ("0.8", "1", "1.2", "1.5", "1.75", "2") %}<option value="{{ x }}"{% if x == "1" %} selected{% endif %}>{{ x }} 倍</option>{% endfor %}
-      </select></label>
+  <audio id="audio"></audio>
+  <div class="track">
+    {% with image = "" %}{% include "_art.html" %}{% endwith %}
+    <div id="player-title"></div>
+  </div>
+  <div class="controls">
+    <button type="button" class="quiet" data-skip="-15" aria-label="15 秒戻す">{{ icon("back") }}15</button>
+    <button type="button" class="primary round" id="toggle" aria-label="再生・一時停止">{{ icon("play") }}{{ icon("pause") }}</button>
+    <button type="button" class="quiet" data-skip="30" aria-label="30 秒送る">30{{ icon("forward") }}</button>
+  </div>
+  <div class="seek">
+    <time id="now">0:00</time>
+    <input type="range" id="seek" min="0" max="0" value="0" step="1" aria-label="再生位置">
+    <time id="length">-:--</time>
+  </div>
+  <div class="extra">
+    <select id="speed" aria-label="速さ">
+      {% for x in ("0.8", "1", "1.2", "1.5", "1.75", "2") %}<option value="{{ x }}"{% if x == "1" %} selected{% endif %}>{{ x }} 倍</option>{% endfor %}
+    </select>
+    <label class="volume">{{ icon("volume") }}<input type="range" id="volume" min="0" max="1" value="1" step="0.05" aria-label="音量"></label>
   </div>
 </footer>
 </body>

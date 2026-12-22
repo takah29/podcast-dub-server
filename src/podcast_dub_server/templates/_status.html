@@ -1,8 +1,9 @@
 {% if stopping %}
 <span>停止しています…</span>
 {% elif current %}
-<span><strong>変換中</strong> {{ current | shown_title }}</span>
-<span>{{ current.error or current | stage or "音声を取得中" }}</span>
+<span class="chip converting">変換中</span>
+<strong class="now">{{ current | shown_title }}</strong>
+<span class="stage">{{ current.error or current | stage or "音声を取得中" }}</span>
 <button hx-post="/queue/stop" hx-swap="none">停止</button>
 {% if not current.error and current.stage %}
 <small>いま止めると、{{ "続きから再開できます" if current.stage == "tts" else "この工程は最初からになります" }}</small>
@@ -12,9 +13,9 @@
 {% elif queued %}
 {% if queued[0].stage %}
 <span>前回の変換が途中です({{ queued[0] | stage }})</span>
-<button hx-post="/queue/start" hx-swap="none">続きから再開</button>
+<button class="primary" hx-post="/queue/start" hx-swap="none">続きから再開</button>
 {% else %}
-<button hx-post="/queue/start" hx-swap="none">変換開始</button>
+<button class="primary" hx-post="/queue/start" hx-swap="none">変換開始</button>
 {% endif %}
 {% endif %}
-<span>待ち {{ queued | length }} 件{% if failed %}・失敗 {{ failed }} 件{% endif %}</span>
+<span class="waiting">待ち {{ queued | length }} 件{% if failed %}・失敗 {{ failed }} 件{% endif %}</span>

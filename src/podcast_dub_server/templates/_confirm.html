@@ -3,5 +3,5 @@
 <p>対象 {{ count }} 件、空く容量 {{ size | size or "0 MB" }}。元に戻せません。</p>
 <form method="dialog">
   <button>やめる</button>
-  <button type="button" class="danger" hx-post="{{ request.url.path }}" hx-swap="none">削除する</button>
+  <button type="button" class="danger solid" hx-post="{{ request.url.path }}" hx-swap="none">削除する</button>
 </form>

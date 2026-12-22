@@ -1,12 +1,13 @@
 {# 回の一覧。最後の行が見えたら、続きを読み込んで置き換える #}
 <div class="bulk"><button hx-post="/convert" hx-include="[name=ids]:checked" hx-swap="none">チェックした回を変換に入れる</button></div>
 <ul class="list" id="episodes">
+{% if episodes and not after %}{% with select = true %}{% include "_head.html" %}{% endwith %}{% endif %}
 {% for e in episodes %}{% include "_row.html" %}
 {% else %}
-  <li>{{ "これ以上はありません。" if after else "回がありません。" }}</li>
+  <li class="empty">{{ "これ以上はありません。" if after else "回がありません。" }}</li>
 {% endfor %}
 {% if more %}
-  <li hx-get="{{ request.url.path }}?show={{ show }}&after={{ more }}" hx-trigger="revealed" hx-select="#episodes > li" hx-swap="outerHTML">
+  <li class="empty" hx-get="{{ request.url.path }}?show={{ show }}&after={{ more }}" hx-trigger="revealed" hx-select="#episodes > li" hx-swap="outerHTML">
     <a href="{{ request.url.path }}?show={{ show }}&after={{ more }}">続きを読み込んでいます…</a></li>
 {% endif %}
 </ul>

@@ -2,10 +2,10 @@
 <div id="refresh" hx-get="/refresh" hx-swap="outerHTML"
      hx-trigger="every {{ "1s" if refresher.running else "60s" }}, refresh-changed from:body">
   {% if refresher.running %}
-  <span>取得中 {{ refresher.finished }}/{{ refresher.total }} 番組</span>
+  <small>取得中 {{ refresher.finished }}/{{ refresher.total }} 番組</small>
   {% else %}
-  <span>最終取得 {{ last_refresh | ago if last_refresh else "まだ" }}</span>
-  <button hx-post="/refresh" hx-swap="none">今すぐ取得</button>
+  <small>最終取得 {{ last_refresh | ago if last_refresh else "まだ" }}</small>
+  <button class="quiet" hx-post="/refresh" hx-swap="none">{{ icon("refresh") }}今すぐ取得</button>
   {% endif %}
   {% for c in refresh_failed %}
   <div class="error"><a href="/channels/{{ c.slug }}" {{ NAV }}>{{ c.title }}</a>: {{ c.refresh_error }}</div>

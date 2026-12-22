@@ -2,6 +2,7 @@
 
 import json
 import re
+import sqlite3
 
 import pytest
 from conftest import wait_for
@@ -56,7 +57,7 @@ def test_new_marks(service, client, origin):
 
     # 見ただけでは消えない。再生したとき、変換に入れたときに消える
     page = client.get("/?show=new").text
-    assert len(ids(page)) == 3 and page.count('class="new"') == 3
+    assert len(ids(page)) == 3 and page.count('class="chip new"') == 3
     service.act("n0", "seen")
     service.enqueue("n1")
     assert client.get("/new-count").text == "1"
@@ -135,4 +136,17 @@ def test_search_failure_is_shown(client, itunes):
 def test_feed_url_has_qr_code(service, client, origin):
     slug = service.add(origin.feed_url)
     for page in ("/done", f"/channels/{slug}"):
-        assert "<svg" in client.get(page).text
+        assert 'class="segno"' in client.get(page).text
+
+
+def test_channel_page_shows_images(service, client, origin):
+    """番組の画像と、画像の無い回の代わりの画像。"""
+    slug = service.add(origin.feed_url)
+    with sqlite3.connect(service.config.data_dir / "app.db") as con:
+        con.execute("UPDATE channels SET image_url = 'https://example.com/show.jpg'")
+        con.execute("UPDATE episodes SET image_url = NULL")
+        con.execute("UPDATE episodes SET image_url = 'https://example.com/ep.jpg' WHERE id = 1")
+    page = client.get(f"/channels/{slug}").text
+    images = re.findall(r'<img src="https://example.com/(\w+).jpg"', page)
+    assert images[0] == "show" and images.count("ep") == 1
+    assert len(images) == 1 + len(ids(page))

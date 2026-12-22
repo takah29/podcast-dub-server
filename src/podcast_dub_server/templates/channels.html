@@ -6,13 +6,13 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% if found is defined %}
 <h2>「{{ query }}」の検索結果</h2>
-<ul class="list">
+<ul class="list shows">
 {% for f in found %}
   <li class="episode">
-    {% if f.image_url %}<img src="{{ f.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
-    <div class="body">
-      <strong>{{ f.title }}</strong>
-      <small>{{ f.author }}{% if f.episodes %}・{{ f.episodes }} 件{% endif %}</small>
+    {% with image = f.image_url %}{% include "_art.html" %}{% endwith %}
+    <div class="body"><strong>{{ f.title }}</strong><small>{{ f.author }}</small></div>
+    <span class="length">{% if f.episodes %}{{ f.episodes }} 件{% endif %}</span>
+    <div class="actions">
       {% if f.feed_url in slugs %}
       <a href="/channels/{{ slugs[f.feed_url] }}" {{ NAV }}>追加済み</a>
       {% else %}
@@ -21,27 +21,30 @@
     </div>
   </li>
 {% else %}
-  <li>見つかりません。RSS の URL が分かれば、それを貼って追加できます。</li>
+  <li class="empty">見つかりません。RSS の URL が分かれば、それを貼って追加できます。</li>
 {% endfor %}
 </ul>
 <h2>追加した番組</h2>
 {% endif %}
-<ul class="list">
+<ul class="list shows">
 {% for c in channels %}
   <li class="episode">
-    {% if c.image_url %}<img src="{{ c.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    {% with image = c.image_url %}{% include "_art.html" %}{% endwith %}
     <div class="body">
-      <a href="/channels/{{ c.slug }}" {{ NAV }}>{{ c.title }}</a>
-      <small>未変換 {{ c.episodes - c.done }} 件・変換済み {{ c.done }} 件
-        {%- if usage[c.slug].total %}・{{ usage[c.slug].total | size }}{% endif %}</small>
+      <a class="cover" href="/channels/{{ c.slug }}" {{ NAV }}><strong>{{ c.title }}</strong></a>
       {% if c.refresh_error %}<small class="error">{{ c.refresh_error }}</small>{% endif %}
     </div>
+    <div class="status">
+      <span class="chip none">未変換 {{ c.episodes - c.done }}</span>
+      {% if c.done %}<span class="chip done">変換済み {{ c.done }}</span>{% endif %}
+    </div>
+    <span class="length">{{ usage[c.slug].total | size }}</span>
   </li>
 {% else %}
-  <li>まだ番組がありません。</li>
+  <li class="empty">まだ番組がありません。</li>
 {% endfor %}
 </ul>
-<p>
+<p class="usage">
   {% if media_total + work_total %}使用中 {{ (media_total + work_total) | size }}
   ({% if media_total %}変換済み {{ media_total | size }}{% endif %}
   {%- if media_total and work_total %}、{% endif %}

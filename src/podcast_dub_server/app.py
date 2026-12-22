@@ -158,6 +158,21 @@ NAV = Markup(
 )
 templates.env.globals["NAV"] = NAV
 
+# 更新した後に、ブラウザが控えた古い CSS と JS を使わないよう、中身が変わると URL も変える
+STATIC_VERSION = hashlib.sha1(
+    b"".join((HERE / "static" / x).read_bytes() for x in ("style.css", "app.js", "icons.svg"))
+).hexdigest()[:8]
+templates.env.globals["V"] = STATIC_VERSION
+
+
+def _icon(name: str) -> Markup:
+    return Markup(
+        '<svg class="icon" aria-hidden="true"><use href="/static/icons.svg?v={}#{}"/></svg>'
+    ).format(STATIC_VERSION, name)
+
+
+templates.env.globals["icon"] = _icon
+
 
 def _go(path: str) -> Response:
     """操作の後に、別のページを開き直させる。"""

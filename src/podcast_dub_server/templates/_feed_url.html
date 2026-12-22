@@ -1,5 +1,9 @@
-<div class="feed-url">
-  <label>{{ label }} <input readonly value="{{ url }}"></label>
-  <button type="button" data-copy>コピー</button>
+<section class="feed-url card">
+  <h2>{{ label }}</h2>
+  <p><small>ポッドキャストアプリに登録すると、変換した回を聴けます。</small></p>
+  <div class="copy">
+    <input readonly value="{{ url }}" aria-label="{{ label }}の URL">
+    <button type="button" data-copy>{{ icon("copy") }}<span>コピー</span></button>
+  </div>
   <details><summary>QR コード</summary>{{ url | qr }}</details>
-</div>
+</section>

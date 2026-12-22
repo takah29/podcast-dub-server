@@ -1,4 +1,5 @@
 <form method="post" action="/channels" class="add" {{ NAV }}>
+  {{ icon("search") }}
   <input name="feed_url" value="{{ query }}" placeholder="番組名か、RSS の URL" aria-label="番組名か、RSS の URL" required>
-  <button>検索・追加</button>
+  <button class="primary">検索・追加</button>
 </form>
