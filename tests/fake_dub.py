@@ -10,6 +10,7 @@
   FAKE_DUB_SLOW         FAKE_DUB_DELAY を効かせるステージ(既定は全部)
   FAKE_DUB_IGNORE_TERM  1 なら SIGTERM を無視する
   FAKE_DUB_TEXT_EXIT    translate-text の終了コード(既定 0)
+  FAKE_DUB_TEXT_DELAY   translate-text の1件の秒数(既定 0)
   FAKE_DUB_LOCK         同時に1本だけ動くためのロックファイル。取れなければコード 3
 """
 
@@ -23,6 +24,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from dub_core.schemas import Manifest, Meta, Texts, Transcript, TranscriptItem
@@ -66,10 +68,12 @@ def translate_text(src: Path, dst: Path) -> int:
     if code := int(os.environ.get("FAKE_DUB_TEXT_EXIT", "0")):
         print("dub: fake text failure", file=sys.stderr)
         return code
-    doc = Texts.load(src)
+    doc, done = Texts.load(src), Texts(items=[])
     for item in doc.items:
-        item.texts = [t and f"訳:{t}" for t in item.texts]
-    doc.save(dst)
+        time.sleep(float(os.environ.get("FAKE_DUB_TEXT_DELAY", "0")))
+        done.items.append(item.model_copy(update={"texts": [t and f"訳:{t}" for t in item.texts]}))
+        done.save(dst)  # 1件ごとに書き出す
+        print(f"[translate] {len(done.items)}/{len(doc.items)} 件")
     return 0
 
 

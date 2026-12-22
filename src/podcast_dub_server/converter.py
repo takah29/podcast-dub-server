@@ -139,8 +139,7 @@ class Converter:
         work.mkdir(parents=True, exist_ok=True)
         source = await self._prepare_source(episode, work)
         meta = await self._prepare_meta(episode, work)
-        if self.gpu.locked():
-            self.db.set_waiting(episode["id"], "ほかの回のタイトルと説明の翻訳の終了待ち")
+        self.translator.give_way()
         async with self.gpu:
             # 変換が終わったとき、フィードに日本語で載るように
             if self.db.episode(episode["id"])["ja_pending"]:
