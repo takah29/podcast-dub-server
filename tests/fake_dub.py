@@ -41,6 +41,9 @@ def run_stage(name: str) -> None:
     print(f"[{name}] 開始 (adapter: fake)")
     if name == "tts":
         print("[tts] 120/480 文")
+    if name == "translate":
+        print("[translate] 見直し(語句) 20/51 件")
+        print("[translate] 訳を修正: u0001 1/2 の訳が違う")
     slow = os.environ.get("FAKE_DUB_SLOW", name) == name
     delay = os.environ.get("FAKE_DUB_DELAY", "0") if slow else "0"
     if float(delay):

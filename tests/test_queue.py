@@ -36,6 +36,19 @@ def assert_gone(processes) -> None:
 # ---- 停止と再開 ----
 
 
+def test_progress_shows_step(service, origin, monkeypatch):
+    monkeypatch.setenv("FAKE_DUB_SLOW", "translate")
+    monkeypatch.setenv("FAKE_DUB_DELAY", "60")
+    service.add(origin.feed_url)
+    service.enqueue("ep-3")
+    service.start()
+    # 直した訳の行(「1/2」を含む)が続いても、途中経過は消えない
+    log = service.work("ep-3") / "dub.stdout.log"
+    wait_for(lambda: log.exists() and "訳を修正" in log.read_text(), bool)
+    assert "ステージ 5/7:翻訳 見直し(語句) 20/51" in service.wait_status(lambda s: "20/51" in s)
+    service.stop()
+
+
 def test_stop_and_resume(service, origin, config, monkeypatch, slow_tts):
     config.keep_workdir = True
     service.add(origin.feed_url)

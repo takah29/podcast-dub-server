@@ -41,7 +41,7 @@ STAGES = {
     "assemble": "組み立て",
 }
 _LINE = re.compile(r"\[(\w+)\] (.*)")
-_COUNT = re.compile(r"\d+/\d+")
+_PROGRESS = re.compile(r"((?:.* )?\d+/\d+) (?:発話|件|文|区間)")  # 「見直し(語句) 20/51 件」など
 
 
 class ConvertError(Exception):
@@ -232,9 +232,13 @@ class Converter:
     def _record_progress(self, episode_id: int, line: str) -> None:
         m = _LINE.match(line)
         # 飛ばしたステージは記録しない。再開した直後も、どこまで進んでいたかを表示できるように
-        if m and m[1] in STAGES and "スキップ" not in m[2]:
-            count = _COUNT.search(m[2])
-            self.db.set_progress(episode_id, m[1], count and count[0])
+        if not m or m[1] not in STAGES or "スキップ" in m[2]:
+            return
+        # 途中経過でない行(直した訳など)では、出ている途中経過を消さない
+        if progress := _PROGRESS.fullmatch(m[2]):
+            self.db.set_progress(episode_id, m[1], progress[1])
+        elif m[2].startswith("開始"):
+            self.db.set_progress(episode_id, m[1], None)
 
     # ---- 完了 ----
 
