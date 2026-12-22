@@ -187,8 +187,8 @@ def create_app(config: Config) -> FastAPI:
     async def lifespan(app: FastAPI):
         db = Database(config.data_dir / "app.db")
         async with httpx.AsyncClient(follow_redirects=True, timeout=30) as http:
-            gpu = asyncio.Lock()
-            converter = Converter(config, db, http, gpu)
+            translator = Translator(config, db, asyncio.Lock())
+            converter = Converter(config, db, http, translator)
             converter.recover()
             refresher = Refresher(config, db, http)
             app.state.db, app.state.http, app.state.converter = db, http, converter
@@ -196,7 +196,7 @@ def create_app(config: Config) -> FastAPI:
             # 取得を待たずに、画面とフィードの配信を始める
             background = [
                 asyncio.create_task(refresher.run()),
-                asyncio.create_task(Translator(config, db, gpu).run()),
+                asyncio.create_task(translator.run()),
             ]
             yield
             for task in background:

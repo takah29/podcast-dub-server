@@ -87,6 +87,7 @@ def _fake_dub_lock(tmp_path, monkeypatch):
 def _no_translation(monkeypatch):
     """番組情報の翻訳は、そのテスト(test_translator.py)でだけ動かす。"""
     monkeypatch.setattr(translator, "POLL", 3600)
+    monkeypatch.setenv("FAKE_DUB_TEXT_EXIT", "1")  # 変換の直前の翻訳も、原文のままにする
 
 
 @pytest.fixture(autouse=True)

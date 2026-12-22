@@ -18,6 +18,7 @@ from dub_core.schemas import Meta, Transcript
 from . import engine
 from .config import Config
 from .db import Database
+from .translator import Translator
 
 log = logging.getLogger(__name__)
 
@@ -64,11 +65,14 @@ def replace_durably(tmp: Path, dst: Path) -> None:
 
 
 class Converter:
-    def __init__(self, config: Config, db: Database, http: httpx.AsyncClient, gpu: asyncio.Lock):
+    def __init__(
+        self, config: Config, db: Database, http: httpx.AsyncClient, translator: Translator
+    ):
         self.config = config
         self.db = db
         self.http = http
-        self.gpu = gpu  # 番組情報の翻訳と、同時に GPU を使わないため
+        self.translator = translator
+        self.gpu = translator.gpu  # 番組情報の翻訳と、同時に GPU を使わないため
         self._task: asyncio.Task | None = None
         self._stop_requested = False
 
@@ -138,6 +142,10 @@ class Converter:
         if self.gpu.locked():
             self.db.set_waiting(episode["id"], "タイトルと説明の翻訳の終了待ち")
         async with self.gpu:
+            # 変換が終わったとき、フィードに日本語で載るように
+            if self.db.episode(episode["id"])["ja_pending"]:
+                self.db.set_waiting(episode["id"], "タイトルと説明を翻訳中")
+                await self.translator.translate_episode(episode)
             self.db.set_waiting(episode["id"], None)
             while (code := await self._run_engine(episode, source, work, meta)) == engine.BUSY:
                 self.db.set_waiting(episode["id"], "他の dub の終了待ち")

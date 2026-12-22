@@ -13,6 +13,7 @@ from podcast_dub_server.db import Database
 @pytest.fixture(autouse=True)
 def _fast(monkeypatch, _no_translation):
     monkeypatch.setattr(translator, "POLL", 0.05)
+    monkeypatch.setenv("FAKE_DUB_TEXT_EXIT", "0")
 
 
 def info(client, service, guid, state=""):
@@ -103,3 +104,22 @@ def test_old_database_gets_new_columns(tmp_path):
     db = Database(path)
     assert db.untranslated_channels() == db.untranslated_episodes(1) == []
     db.close()
+
+
+def test_translated_before_conversion(service, client, origin, monkeypatch):
+    """変換に入れてすぐ始めても、フィードには最初から日本語で載る。"""
+    monkeypatch.setattr(translator, "POLL", 3600)  # 裏の翻訳は動かさない
+    slug = service.add(origin.feed_url)
+    service.enqueue("ep-3")
+    service.start()
+    service.wait("ep-3", "done")
+    [item] = ET.fromstring(client.get(f"/feeds/{slug}.xml").content).iter("item")
+    assert item.findtext("title") == "訳:Newest & greatest"
+
+
+def test_conversion_goes_on_when_translation_fails(service, origin, monkeypatch):
+    monkeypatch.setenv("FAKE_DUB_TEXT_EXIT", "1")
+    service.add(origin.feed_url)
+    service.enqueue("ep-3")
+    service.start()
+    assert service.wait("ep-3", "done")["title_ja"] is None
