@@ -55,9 +55,25 @@ CREATE INDEX IF NOT EXISTS episodes_by_state ON episodes (state, queue_pos);
 CREATE INDEX IF NOT EXISTS episodes_by_date ON episodes (channel_id, published_at);
 """
 
+# 後から足した列。古い DB には起動時に加える
+COLUMNS = {
+    # 訳していなければ NULL。空なら、訳せなかったか、訳すものが無い
+    "channels": {"description_ja": "TEXT"},
+    # want_ja: 1 = 訳す、0 = 頼まれていない(変換に入れた回は訳す)、-1 = 訳せなかった
+    "episodes": {
+        "title_ja": "TEXT",
+        "description_ja": "TEXT",
+        "want_ja": "INTEGER NOT NULL DEFAULT 0",
+    },
+}
+
+# これから訳す回
+PENDING = "(e.title_ja IS NULL AND (e.want_ja = 1 OR (e.want_ja = 0 AND e.state != 'none')))"
+
 # 回に、その番組の情報を添えて読む
-EPISODES = """
-SELECT e.*, c.slug, c.title AS channel_title, c.image_url AS channel_image_url
+EPISODES = f"""
+SELECT e.*, c.slug, c.title AS channel_title, c.image_url AS channel_image_url,
+  {PENDING} AS ja_pending
 FROM episodes e JOIN channels c ON c.id = e.channel_id
 """
 
@@ -78,6 +94,12 @@ class Database:
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        for table, columns in COLUMNS.items():
+            existing = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+            for name in columns.keys() - existing:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {columns[name]}")
+        # 訳が変わるたびに増える番号。画面が、訳を取り直すかを決めるのに使う
+        self.ja_rev = int(time.time())
 
     def close(self) -> None:
         self.conn.close()
@@ -148,8 +170,10 @@ class Database:
 
     def _store(self, channel_id: int, feed: ParsedFeed, is_new: bool) -> None:
         self.conn.execute(
-            """UPDATE channels SET title = ?, description = ?, image_url = ?, etag = ?,
-               last_modified = ?, refreshed_at = ?, refresh_error = NULL WHERE id = ?""",
+            """UPDATE channels SET title = ?1, description = ?2,
+                 description_ja = CASE WHEN description = ?2 THEN description_ja END,
+                 image_url = ?3, etag = ?4, last_modified = ?5, refreshed_at = ?6,
+                 refresh_error = NULL WHERE id = ?7""",
             (
                 feed.title,
                 feed.description,
@@ -163,9 +187,12 @@ class Database:
         # フィードから消えた回には触らない(DB に残す)
         self.conn.executemany(
             """INSERT INTO episodes (channel_id, guid, title, description, published_at, duration,
-                                     audio_url, image_url, transcript_url, is_new)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     audio_url, image_url, transcript_url, is_new,
+                                     want_ja)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
                ON CONFLICT (channel_id, guid) DO UPDATE SET
+                 -- 説明は取得のたびに変わる番組があるので、題名が変わったときだけ訳し直す
+                 title_ja = CASE WHEN title = excluded.title THEN title_ja END,
                  title = excluded.title, description = excluded.description,
                  published_at = excluded.published_at, duration = excluded.duration,
                  audio_url = excluded.audio_url, image_url = excluded.image_url,
@@ -232,6 +259,48 @@ class Database:
                WHERE state IN ('queued', 'converting', 'failed') ORDER BY id"""
         ).fetchall()
         return repr([tuple(r) for r in rows])
+
+    # ---- タイトルと説明の翻訳 ----
+
+    def want_ja(self, episode_ids: list[int], retry: bool = False) -> None:
+        """訳すように頼む。前に訳せなかった回は、retry のときだけ頼み直す。"""
+        self.conn.executemany(
+            """UPDATE episodes SET want_ja = 1
+               WHERE id = ? AND title_ja IS NULL AND (want_ja = 0 OR ?)""",
+            [(i, retry) for i in episode_ids],
+        )
+
+    def untranslated_channels(self) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM channels WHERE description_ja IS NULL AND description != ''"
+        ).fetchall()
+
+    def untranslated_episodes(self, limit: int) -> list[sqlite3.Row]:
+        """変換に入れた回を先に、あとは新しい順に。"""
+        return self.conn.execute(
+            EPISODES + f"WHERE {PENDING}"
+            " ORDER BY e.state = 'none', e.published_at DESC, e.id LIMIT ?",
+            (limit,),
+        ).fetchall()
+
+    def set_channel_ja(self, channel: sqlite3.Row, description: str) -> None:
+        self.conn.execute(
+            "UPDATE channels SET description_ja = ? WHERE id = ? AND description = ?",
+            (description, channel["id"], channel["description"]),
+        )
+
+    def set_episode_ja(self, episode: sqlite3.Row, title: str, description: str) -> None:
+        """訳している間に題名が変わっていたら、何もしない(もう一度訳される)。"""
+        self.conn.execute(
+            """UPDATE episodes SET title_ja = ?, description_ja = ?, want_ja = 0
+               WHERE id = ? AND title = ?""",
+            (title, description, episode["id"], episode["title"]),
+        )
+        self.ja_rev += 1
+
+    def fail_translation(self, episode_id: int) -> None:
+        self.conn.execute("UPDATE episodes SET want_ja = -1 WHERE id = ?", (episode_id,))
+        self.ja_rev += 1
 
     # ---- 状態の移り変わり ----
 

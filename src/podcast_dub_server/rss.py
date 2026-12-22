@@ -28,7 +28,7 @@ def build_feed(
     ch = ET.SubElement(rss, "channel")
     if channel:
         title = f"{channel['title']}(日本語)"
-        description = channel["description"] or title
+        description = channel["description_ja"] or channel["description"] or title
         image = channel["image_url"] or default_image
     else:
         title, description = "日本語版ポッドキャスト", "変換済みのすべての回"
@@ -41,16 +41,20 @@ def build_feed(
     _add(ch, f"{{{ITUNES}}}block", "Yes")
 
     for e in episodes:
+        name = e["title_ja"] or e["title"]
+        description = e["description"]
+        if e["title_ja"]:
+            description = f"{e['description_ja'] or description}\n\n原題: {e['title']}".strip()
         item = ET.SubElement(ch, "item")
         if channel:
             # 元の番組と同じ並びにする
-            _add(item, "title", e["title"])
+            _add(item, "title", name)
             published = e["published_at"] or e["converted_at"]
         else:
             # 古い回を変換しても一番上に出るようにする
-            _add(item, "title", f"[{e['channel_title']}] {e['title']}")
+            _add(item, "title", f"[{e['channel_title']}] {name}")
             published = e["converted_at"]
-        _add(item, "description", e["description"])
+        _add(item, "description", description)
         # 変えてはいけない。アプリが別の回とみなし、二重に取得する
         _add(item, "guid", f"{e['slug']}:{e['guid']}-ja", isPermaLink="false")
         _add(item, "pubDate", format_datetime(datetime.fromtimestamp(published, UTC), usegmt=True))

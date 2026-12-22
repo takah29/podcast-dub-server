@@ -12,8 +12,9 @@ from .config import load_config
 
 
 def _not_polling(record: logging.LogRecord) -> bool:
-    """画面が 2 秒ごとに送る要求で、アクセスログを埋めない。"""
-    return "GET /status" not in record.getMessage()
+    """画面が自動で送る要求で、アクセスログを埋めない。"""
+    message = record.getMessage()
+    return "GET /status" not in message and "/info?state=" not in message
 
 
 def main() -> None:

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from podcast_dub_server import translator
 from podcast_dub_server.app import create_app
 from podcast_dub_server.config import Config
 
@@ -80,6 +81,12 @@ def origin():
 @pytest.fixture(autouse=True)
 def _fake_dub_lock(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_DUB_LOCK", str(tmp_path / "dub.lock"))
+
+
+@pytest.fixture(autouse=True)
+def _no_translation(monkeypatch):
+    """番組情報の翻訳は、そのテスト(test_translator.py)でだけ動かす。"""
+    monkeypatch.setattr(translator, "POLL", 3600)
 
 
 @pytest.fixture

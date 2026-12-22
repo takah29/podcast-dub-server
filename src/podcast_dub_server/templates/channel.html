@@ -2,6 +2,9 @@
 {% block title %}{{ channel.title }}{% endblock %}
 {% block main %}
 <h1>{{ channel.title }}</h1>
+{% if channel.description %}
+<details><summary>番組の説明</summary><p class="description">{{ channel.description_ja or channel.description }}</p></details>
+{% endif %}
 <p>この番組のフィード: <code>{{ base_url }}/feeds/{{ channel.slug }}.xml</code></p>
 {% if usage.total %}
 <p>使用中 {{ usage.total | size }}
@@ -19,10 +22,7 @@
 {% for e in episodes %}
   <li>
     <small>{{ e.published_at | date }} {{ e.duration | duration }}</small>
-    <strong>{{ e.title }}</strong>
-    {% if e.description %}
-    <details><summary>説明</summary><p class="description">{{ e.description }}</p></details>
-    {% endif %}
+    {% include "_info.html" %}
     <label>原音 <audio controls preload="none" src="{{ e.audio_url }}"></audio></label>
     {% include "_episode.html" %}
   </li>

@@ -1,7 +1,7 @@
 {% if stopping %}
 <span>停止しています…</span>
 {% elif current %}
-<span><strong>変換中</strong> {{ current.title }}</span>
+<span><strong>変換中</strong> {{ current | shown_title }}</span>
 <span>{{ current.error or current | stage or "音声を取得中" }}</span>
 <button hx-post="/queue/stop" hx-swap="none">停止</button>
 {% if not current.error and current.stage %}

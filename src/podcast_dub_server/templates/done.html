@@ -11,7 +11,7 @@
 {% for e in episodes %}
   <li>
     <small>{{ e.channel_title }}・{{ e.published_at | date }} {{ e.ja_duration | duration }}</small>
-    <strong>{{ e.title }}</strong>
+    {% include "_info.html" %}
     {% include "_episode.html" %}
   </li>
 {% else %}

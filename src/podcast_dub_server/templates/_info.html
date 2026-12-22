@@ -1,0 +1,21 @@
+{# タイトルと説明。訳があれば両方の言語を入れておき、ボタンで切り替える #}
+{% set state = e | ja_state %}
+<div class="info" data-lang="{{ "ja" if state == "ja" else "en" }}"
+     {%- if state != "ja" %} hx-get="/episodes/{{ e.id }}/info?state={{ state }}" hx-swap="outerHTML"
+     hx-trigger="titles-changed from:body"{% endif %}>
+  <strong class="en" lang="en">{{ e.title }}</strong>
+  {% if state == "ja" %}
+  <strong class="ja">{{ e.title_ja }}</strong>
+  <button type="button" class="lang"><span class="ja" lang="en">English</span><span class="en">日本語</span></button>
+  {% elif state == "pending" %}
+  <small>日本語に翻訳待ち</small>
+  {% else %}
+  <button class="lang" hx-post="/episodes/{{ e.id }}/translate" hx-swap="none">日本語に訳す</button>
+  {% endif %}
+  {% if e.description %}
+  <details><summary>説明</summary>
+    <p class="description en" lang="en">{{ e.description }}</p>
+    {% if state == "ja" %}<p class="description ja">{{ e.description_ja or e.description }}</p>{% endif %}
+  </details>
+  {% endif %}
+</div>

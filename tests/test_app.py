@@ -10,7 +10,7 @@ from conftest import BASE_URL, TESTS
 from dub_core.schemas import Meta
 
 ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
-JA_MP3 = (TESTS / "data" / "ja.mp3").read_bytes()
+ENGINE_MP3 = (TESTS / "data" / "ja.mp3").read_bytes()
 
 
 def items(client, slug):
@@ -41,7 +41,10 @@ def test_add_convert_and_deliver(service, client, origin, config):
     assert service.episode("ep-3")["state"] == "queued"
     service.start()
     e = service.wait("ep-3", "done", "failed")
-    assert (e["state"], e["ja_duration"], e["ja_bytes"]) == ("done", 30.0, len(JA_MP3))
+    mp3 = (config.media_dir / slug / f"{e['id']}.mp3").read_bytes()
+    assert (e["state"], e["ja_duration"], e["ja_bytes"]) == ("done", 30.0, len(mp3))
+    # エンジンの出力より小さい可変ビットレートの mp3。先頭の Xing ヘッダーで長さとシークが正しくなる
+    assert len(mp3) < len(ENGINE_MP3) and b"Xing" in mp3[:4096]
     assert e["fallback"] == 0
 
     media = config.media_dir / slug
@@ -59,7 +62,7 @@ def test_add_convert_and_deliver(service, client, origin, config):
         url = enclosure.get("url")
         assert url == f"{BASE_URL}/media/{slug}/{e['id']}.mp3"
         audio = client.get(url.removeprefix(BASE_URL))
-        assert audio.content == JA_MP3
+        assert audio.content == mp3
         assert int(enclosure.get("length")) == len(audio.content)
         assert item.findtext(f"{ITUNES}duration") == "30"
         assert item.find("guid").attrib == {"isPermaLink": "false"}
@@ -101,15 +104,16 @@ def test_range_and_head(service, client, origin):
     slug = service.add(origin.feed_url)
     service.convert("ep-3")
     url = f"/media/{slug}/{service.episode('ep-3')['id']}.mp3"
+    mp3 = client.get(url).content
 
     r = client.get(url, headers={"Range": "bytes=1000-1999"})
     assert r.status_code == 206
-    assert r.content == JA_MP3[1000:2000]
-    assert r.headers["content-range"] == f"bytes 1000-1999/{len(JA_MP3)}"
+    assert r.content == mp3[1000:2000]
+    assert r.headers["content-range"] == f"bytes 1000-1999/{len(mp3)}"
 
     r = client.head(url)
     assert (r.status_code, r.headers["content-type"]) == (200, "audio/mpeg")
-    assert int(r.headers["content-length"]) == len(JA_MP3)
+    assert int(r.headers["content-length"]) == len(mp3)
 
     for name in (slug, "all"):
         assert client.head(f"/feeds/{name}.xml").status_code == 200

@@ -9,6 +9,7 @@
   FAKE_DUB_DELAY        1ステージの秒数(既定 0)
   FAKE_DUB_SLOW         FAKE_DUB_DELAY を効かせるステージ(既定は全部)
   FAKE_DUB_IGNORE_TERM  1 なら SIGTERM を無視する
+  FAKE_DUB_TEXT_EXIT    translate-text の終了コード(既定 0)
   FAKE_DUB_LOCK         同時に1本だけ動くためのロックファイル。取れなければコード 3
 """
 
@@ -24,7 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from dub_core.schemas import Manifest, Meta, Transcript, TranscriptItem
+from dub_core.schemas import Manifest, Meta, Texts, Transcript, TranscriptItem
 
 STAGES = ("prepare", "asr", "diarize", "refs", "translate", "tts", "assemble")
 JA_MP3 = Path(__file__).parent / "data" / "ja.mp3"
@@ -58,6 +59,17 @@ def run_stage(name: str) -> None:
     print(f"[{name}] 完了 0.0s, ピークVRAM 0MB")
 
 
+def translate_text(src: Path, dst: Path) -> int:
+    if code := int(os.environ.get("FAKE_DUB_TEXT_EXIT", "0")):
+        print("dub: fake text failure", file=sys.stderr)
+        return code
+    doc = Texts.load(src)
+    for item in doc.items:
+        item.texts = [t and f"訳:{t}" for t in item.texts]
+    doc.save(dst)
+    return 0
+
+
 def main() -> int:
     ap = Parser(prog="dub")
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=Parser)
@@ -67,6 +79,10 @@ def main() -> int:
     run.add_argument("--show-dir", type=Path)
     run.add_argument("--meta", type=Path)
     run.add_argument("--config", type=Path)
+    text = sub.add_parser("translate-text")
+    text.add_argument("input", type=Path)
+    text.add_argument("output", type=Path)
+    text.add_argument("--config", type=Path)
     a = ap.parse_args()
 
     def on_term(*_):
@@ -84,6 +100,8 @@ def main() -> int:
     if code == 3:
         print("dub: 別の dub が実行中です (pid 1)", file=sys.stderr)
         return code
+    if a.cmd == "translate-text":
+        return translate_text(a.input, a.output)
     if code == 64:
         ap.error("fake usage error")
 

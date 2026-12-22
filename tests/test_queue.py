@@ -14,7 +14,7 @@ from conftest import TESTS, Service, wait_for
 from dub_core.schemas import Meta
 from fastapi.testclient import TestClient
 
-from podcast_dub_server import converter
+from podcast_dub_server import engine
 from podcast_dub_server.app import create_app
 
 
@@ -102,7 +102,7 @@ def test_inputs_do_not_change_between_stop_and_resume(
 
 def test_sigterm_ignored(service, origin, monkeypatch, slow_tts):
     monkeypatch.setenv("FAKE_DUB_IGNORE_TERM", "1")
-    monkeypatch.setattr(converter, "STOP_TIMEOUT", 0.5)
+    monkeypatch.setattr(engine, "STOP_TIMEOUT", 0.5)
     service.add(origin.feed_url)
     service.enqueue("ep-3")
     service.start()
@@ -161,7 +161,7 @@ def test_dub_killed_from_outside_is_a_failure(service, origin, slow_tts):
 
 
 def test_busy_is_retried(service, origin, monkeypatch):
-    monkeypatch.setattr(converter, "BUSY_RETRY", 0.2)
+    monkeypatch.setattr(engine, "BUSY_RETRY", 0.2)
     monkeypatch.setenv("FAKE_DUB_EXIT", "3")
     service.add(origin.feed_url)
     service.enqueue("ep-3")

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -14,22 +13,22 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-import psutil
 from dub_core.schemas import Meta, Transcript
 
+from . import engine
 from .config import Config
 from .db import Database
 
 log = logging.getLogger(__name__)
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".opus", ".wav", ".flac"}
-OUTPUTS = {"transcript.json": ".json", "ja.srt": ".srt", "ja.mp3": ".mp3"}
+OUTPUTS = {"transcript.json": ".json", "ja.srt": ".srt", "ja.vbr.mp3": ".mp3"}
 PART = ".part"  # 書きかけのファイル。起動時に消す
 KEEP = ".keep"  # keep_workdir で残した印。無ければ、変換済みの回の作業ディレクトリは消し残し
 
-OK, FALLBACK, BUSY, USAGE = 0, 2, 3, 64  # dub の終了コード
-STOP_TIMEOUT = 60.0  # SIGTERM を送ってから、強制終了するまでの秒数
-BUSY_RETRY = 30.0  # ほかの dub が GPU を使っているときに、再試行するまでの秒数
+# 配信用の圧縮。可変ビットレートで、エンジンの出力(160kbps 固定)の約半分になる。声の番組では、
+# 聞いて分かる劣化が出ない範囲で最も小さい段階にしている
+MP3_VBR = ["-c:a", "libmp3lame", "-q:a", "4"]
 MAX_FAILURES = 2  # 続けてこの数だけ失敗したら、環境側の問題とみなして止める
 
 STAGES = {
@@ -64,15 +63,12 @@ def replace_durably(tmp: Path, dst: Path) -> None:
     _fsync(dst.parent)
 
 
-def _tail(path: Path, lines: int = 15) -> str:
-    return "\n".join(path.read_text("utf-8", errors="replace").splitlines()[-lines:])
-
-
 class Converter:
-    def __init__(self, config: Config, db: Database, http: httpx.AsyncClient):
+    def __init__(self, config: Config, db: Database, http: httpx.AsyncClient, gpu: asyncio.Lock):
         self.config = config
         self.db = db
         self.http = http
+        self.gpu = gpu  # 番組情報の翻訳と、同時に GPU を使わないため
         self._task: asyncio.Task | None = None
         self._stop_requested = False
 
@@ -139,13 +135,22 @@ class Converter:
         work.mkdir(parents=True, exist_ok=True)
         source = await self._prepare_source(episode, work)
         meta = await self._prepare_meta(episode, work)
-        while (code := await self._run_engine(episode, source, work, meta)) == BUSY:
-            self.db.set_waiting(episode["id"], "他の dub の終了待ち")
-            await asyncio.sleep(BUSY_RETRY)
-        if code not in (OK, FALLBACK):
-            reason = _tail(work / "dub.stderr.log") or f"dub が終了コード {code} で終わりました"
-            raise ConvertError(f"サービス側の不具合です。{reason}" if code == USAGE else reason)
-        self._publish(episode, work, fallback=code == FALLBACK)
+        if self.gpu.locked():
+            self.db.set_waiting(episode["id"], "タイトルと説明の翻訳の終了待ち")
+        async with self.gpu:
+            self.db.set_waiting(episode["id"], None)
+            while (code := await self._run_engine(episode, source, work, meta)) == engine.BUSY:
+                self.db.set_waiting(episode["id"], "他の dub の終了待ち")
+                await asyncio.sleep(engine.BUSY_RETRY)
+        if code not in (engine.OK, engine.FALLBACK):
+            reason = (
+                engine.tail(work / "dub.stderr.log") or f"dub が終了コード {code} で終わりました"
+            )
+            raise ConvertError(
+                f"サービス側の不具合です。{reason}" if code == engine.USAGE else reason
+            )
+        await self._compress(work)
+        self._publish(episode, work, fallback=code == engine.FALLBACK)
 
     # ---- 入力。最初の変換開始時に作り、変換が終わるまで作り直さない ----
     # 中身が変わると、エンジンが途中から再開できず、終わったステージもやり直しになるため
@@ -220,29 +225,9 @@ class Converter:
         cmd += ["--show-dir", str(show_dir), "--meta", str(meta)]
         if self.config.engine.config:
             cmd += ["--config", str(self.config.engine.config)]
-        with (
-            # 変換中でもログを読めるよう、1行ごとに書き出す
-            (work / "dub.stdout.log").open("wb", buffering=0) as out,
-            (work / "dub.stderr.log").open("wb") as err,
-        ):
-            # 別セッションにして、開発中の Ctrl-C が dub に直接届かないようにする
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=err,
-                start_new_session=True,
-                limit=1 << 20,
-            )
-            try:
-                async for line in proc.stdout:
-                    out.write(line)
-                    self._record_progress(episode["id"], line.decode("utf-8", "replace"))
-                return await proc.wait()
-            except BaseException:
-                # 停止の要求でも、こちらの不具合でも、dub を動かしたままにしない
-                await self._terminate(proc)
-                raise
+        return await engine.run_dub(
+            cmd, work, lambda line: self._record_progress(episode["id"], line)
+        )
 
     def _record_progress(self, episode_id: int, line: str) -> None:
         m = _LINE.match(line)
@@ -251,24 +236,33 @@ class Converter:
             count = _COUNT.search(m[2])
             self.db.set_progress(episode_id, m[1], count and count[0])
 
-    async def _terminate(self, proc: asyncio.subprocess.Process) -> None:
-        # SIGTERM を dub 本体に1回だけ。dub が自分でステージを子孫ごと止め、VRAM を空ける
-        with contextlib.suppress(ProcessLookupError):
-            proc.terminate()
-        try:
-            # 標準出力も読み捨てる。パイプが詰まって dub が終われなくなるのを防ぐ
-            await asyncio.wait_for(proc.communicate(), STOP_TIMEOUT)
-        except TimeoutError:
-            # dub だけを kill すると、別セッションのステージが VRAM を握ったまま残る。先に列挙する
-            log.warning("dub が SIGTERM で終わらないので、子孫ごと強制終了します")
-            with contextlib.suppress(psutil.NoSuchProcess):
-                parent = psutil.Process(proc.pid)
-                for p in [*parent.children(recursive=True), parent]:
-                    with contextlib.suppress(psutil.NoSuchProcess):
-                        p.kill()
-            await proc.wait()
-
     # ---- 完了 ----
+
+    async def _compress(self, work: Path) -> None:
+        """配信用に、小さい mp3 を作る。"""
+        tmp = work / f"ja.vbr.mp3{PART}"
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(work / "ja.mp3")]
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                *MP3_VBR,
+                "-f",
+                "mp3",
+                str(tmp),
+                stdin=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except FileNotFoundError as e:
+            raise ConvertError("ffmpeg が見つかりません") from e
+        try:
+            _, err = await proc.communicate()
+        except asyncio.CancelledError:
+            proc.kill()
+            await proc.wait()
+            raise
+        if proc.returncode:
+            raise ConvertError(f"音声を圧縮できません: {err.decode('utf-8', 'replace')[-500:]}")
+        os.replace(tmp, work / "ja.vbr.mp3")
 
     def _publish(self, episode: sqlite3.Row, work: Path, fallback: bool) -> None:
         """出力を配信用の場所に移し、フィードに載せる。何度行っても結果は同じ。

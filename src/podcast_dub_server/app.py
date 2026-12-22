@@ -28,6 +28,7 @@ from .refresher import Refresher
 from .rss import build_feed
 from .source_feed import FeedError, fetch_feed
 from .storage import ConvertingError, Storage
+from .translator import Translator
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 50
@@ -73,7 +74,20 @@ def _format_stage(episode: sqlite3.Row) -> str:
     return f"{label} {episode['progress']}" if episode["progress"] else label
 
 
+def _shown_title(episode: sqlite3.Row) -> str:
+    return episode["title_ja"] or episode["title"]
+
+
+def _ja_state(episode: sqlite3.Row) -> str:
+    """訳の状態。画面の、タイトルと説明の部分の出し分けに使う。"""
+    if episode["title_ja"]:
+        return "ja"
+    return "pending" if episode["ja_pending"] else "none"
+
+
 templates.env.filters.update(
+    shown_title=_shown_title,
+    ja_state=_ja_state,
     date=_format_date,
     duration=_format_duration,
     size=_format_size,
@@ -117,16 +131,21 @@ def create_app(config: Config) -> FastAPI:
     async def lifespan(app: FastAPI):
         db = Database(config.data_dir / "app.db")
         async with httpx.AsyncClient(follow_redirects=True, timeout=30) as http:
-            converter = Converter(config, db, http)
+            gpu = asyncio.Lock()
+            converter = Converter(config, db, http, gpu)
             converter.recover()
             refresher = Refresher(config, db, http)
             app.state.db, app.state.http, app.state.converter = db, http, converter
             app.state.refresher, app.state.storage = refresher, Storage(config, db)
             # 取得を待たずに、画面とフィードの配信を始める
-            refreshing = asyncio.create_task(refresher.run())
+            background = [
+                asyncio.create_task(refresher.run()),
+                asyncio.create_task(Translator(config, db, gpu).run()),
+            ]
             yield
-            refreshing.cancel()
-            await asyncio.wait([refreshing])
+            for task in background:
+                task.cancel()
+            await asyncio.wait(background)
             await converter.shutdown()
         db.close()
 
@@ -165,8 +184,8 @@ def create_app(config: Config) -> FastAPI:
             running=converter().running,
             stopping=converter().stopping,
         )
-        digest = (hashlib.sha1(x.encode()).hexdigest()[:12] for x in (body, db().queue_signature()))
-        return {"status_body": body, "status_rev": ".".join(digest)}
+        digest = [hashlib.sha1(x.encode()).hexdigest()[:12] for x in (body, db().queue_signature())]
+        return {"status_body": body, "status_rev": f"{'.'.join(digest)}.{db().ja_rev}"}
 
     def render(request: Request, name: str, status_code: int = 200, **context) -> HTMLResponse:
         context |= {"base_url": config.base_url} | status_context()
@@ -224,6 +243,8 @@ def create_app(config: Config) -> FastAPI:
         channel = find_channel(slug)
         offset = max(offset, 0)
         episodes = db().episodes(channel["id"], PAGE_SIZE + 1, offset)
+        db().want_ja([e["id"] for e in episodes[:PAGE_SIZE]])  # 見た回を訳す
+        episodes = db().episodes(channel["id"], PAGE_SIZE + 1, offset)
         return render(
             request,
             "channel.html",
@@ -265,14 +286,31 @@ def create_app(config: Config) -> FastAPI:
         if context["status_rev"] == rev:
             return Response(status_code=204)
         response = templates.TemplateResponse(request, "_status_poll.html", context)
-        if context["status_rev"].split(".")[1] != rev.partition(".")[2]:
-            response.headers["HX-Trigger"] = "queue-changed"
+        _, queue, ja = context["status_rev"].split(".")
+        _, old_queue, old_ja, *_ = [*rev.split("."), "", "", ""]
+        events = ["queue-changed"] * (queue != old_queue) + ["titles-changed"] * (ja != old_ja)
+        if events:
+            response.headers["HX-Trigger"] = ", ".join(events)
         return response
 
     @app.get("/episodes/{episode_id}")
     async def episode_state(request: Request, episode_id: int):
         [episode] = with_usage([find_episode(episode_id)])
         return templates.TemplateResponse(request, "_episode.html", {"e": episode})
+
+    @app.get("/episodes/{episode_id}/info")
+    async def episode_info(request: Request, episode_id: int, state: str = ""):
+        """タイトルと説明。訳の状態が変わっていなければ、開いた説明を閉じないよう何も返さない。"""
+        episode = find_episode(episode_id)
+        if _ja_state(episode) == state:
+            return Response(status_code=204)
+        return templates.TemplateResponse(request, "_info.html", {"e": episode})
+
+    @app.post("/episodes/{episode_id}/translate")
+    async def translate(episode_id: int):
+        find_episode(episode_id)
+        db().want_ja([episode_id], retry=True)
+        return _changed("titles-changed")
 
     # ---- キューの操作。既にその状態になっていれば、何もせずに今の状態を見せる ----
 
@@ -314,7 +352,9 @@ def create_app(config: Config) -> FastAPI:
     async def confirm_delete_ja(request: Request, episode_id: int):
         episode = find_episode(episode_id)
         storage().check_episode(episode)
-        note = f"「{episode['title']}」は一覧に残り、未変換に戻ります。フィードからは消えます。"
+        note = (
+            f"「{_shown_title(episode)}」は一覧に残り、未変換に戻ります。フィードからは消えます。"
+        )
         size = storage().episode_usage(episode).total
         return confirm(request, "日本語版を削除", note, 1, size)
 
@@ -327,7 +367,7 @@ def create_app(config: Config) -> FastAPI:
     async def confirm_delete_work(request: Request, episode_id: int):
         episode = find_episode(episode_id)
         storage().check_episode(episode)
-        note = f"「{episode['title']}」を次に変換するときは、最初からになります。"
+        note = f"「{_shown_title(episode)}」を次に変換するときは、最初からになります。"
         size = storage().episode_usage(episode).work
         return confirm(request, "途中データを削除", note, 1, size)
 

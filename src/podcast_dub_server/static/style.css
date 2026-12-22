@@ -17,3 +17,5 @@ header { position: sticky; top: 0; background: Canvas; z-index: 1; }
 dialog { max-width: 32rem; overflow-wrap: anywhere; }
 dialog form { display: flex; gap: 1rem; justify-content: flex-end; }
 .danger { color: #d33; }
+.info[data-lang="ja"] .en, .info[data-lang="en"] .ja { display: none; }
+.lang { font-size: .8rem; padding: .1rem .6rem; margin-left: .3rem; }
