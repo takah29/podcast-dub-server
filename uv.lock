@@ -63,7 +63,7 @@ wheels = [
 [[package]]
 name = "dub-core"
 version = "0.1.0"
-source = { git = "https://github.com/takah29/podcast-dub-engine?subdirectory=packages%2Fdub-core&rev=aba9a8126a0b6d390b190a60426444777827346e#aba9a8126a0b6d390b190a60426444777827346e" }
+source = { git = "https://github.com/takah29/podcast-dub-engine?subdirectory=packages%2Fdub-core&rev=7e5a3714ac07bb8e4291961a85fb7a53d73fe9f4#7e5a3714ac07bb8e4291961a85fb7a53d73fe9f4" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -342,7 +342,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dub-core", git = "https://github.com/takah29/podcast-dub-engine?subdirectory=packages%2Fdub-core&rev=aba9a8126a0b6d390b190a60426444777827346e" },
+    { name = "dub-core", git = "https://github.com/takah29/podcast-dub-engine?subdirectory=packages%2Fdub-core&rev=7e5a3714ac07bb8e4291961a85fb7a53d73fe9f4" },
     { name = "fastapi", specifier = ">=0.168.4" },
     { name = "feedparser", specifier = ">=6.0.14" },
     { name = "httpx", specifier = ">=0.29.0" },
