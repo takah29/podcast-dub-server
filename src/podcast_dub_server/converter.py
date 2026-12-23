@@ -77,6 +77,7 @@ class Converter:
         self.gpu = translator.gpu  # 番組情報の翻訳と、同時に GPU を使わないため
         self._task: asyncio.Task | None = None
         self._stop_requested = False
+        self.last = False  # いまの回が終わったら、次へ進まずに止める
         self.began = 0.0  # いまの回の変換を始めた時刻。他の dub を待った分は含めない
 
     @property
@@ -102,7 +103,12 @@ class Converter:
     def start(self) -> None:
         if not self.running:
             self._stop_requested = False
+            self.last = False
             self._task = asyncio.create_task(self._run())
+
+    def finish_after_this(self, on: bool) -> None:
+        """いまの回が終わったら止めるか、次の回へ続けるか。"""
+        self.last = on and self.running
 
     def request_stop(self) -> None:
         """停止を頼む。変換中の回は、`dub` が終わりしだいキューの先頭に戻る。"""
@@ -137,6 +143,8 @@ class Converter:
                 if failures == MAX_FAILURES:
                     log.warning("%d 話続けて失敗したので、変換を止めます", failures)
                     return
+            if self.last:
+                return
 
     async def _convert(self, episode: sqlite3.Row) -> None:
         work = self.config.work_dir(episode["id"])

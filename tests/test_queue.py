@@ -220,6 +220,34 @@ def test_queue_stops_when_empty(service, origin):
     assert service.state("ep-1") == "queued"
 
 
+def test_stop_after_this_episode(service, origin, monkeypatch):
+    third = f"{origin.url}/audio/2.mp3"
+    monkeypatch.setenv("FAKE_DUB_SLOW", "tts")
+    monkeypatch.setenv("FAKE_DUB_DELAY", "2")
+    service.add(origin.feed_url)
+    service.client.post("/queue/finish")  # 変換していなければ、何も起きない
+    service.enqueue("ep-3", "ep-1", third)
+    service.start()
+    service.wait_stage("ep-3", "tts")
+    assert "この回で止める" in service.status()
+    service.client.post("/queue/finish")
+    assert "この回が終わったら止めます" in service.status()
+    service.wait("ep-3", "done")
+    status = service.wait_status(lambda s: "変換開始" in s)
+    assert "この回が終わったら" not in status
+    assert service.queue() == ["ep-1", third]
+
+    # 次に始めたときは、また続けて変換する。頼んだ後に取り消しても同じ
+    service.start()
+    service.wait_stage("ep-1", "tts")
+    assert "この回で止める" in service.status()
+    service.client.post("/queue/finish")
+    service.client.post("/queue/continue")
+    monkeypatch.setenv("FAKE_DUB_DELAY", "0")
+    service.wait(third, "done")
+    assert service.state("ep-1") == "done"
+
+
 def test_two_failures_in_a_row_stop_the_queue(service, origin, monkeypatch):
     third = f"{origin.url}/audio/2.mp3"
     monkeypatch.setenv("FAKE_DUB_EXIT", "1")

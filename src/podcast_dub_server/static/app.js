@@ -1,4 +1,4 @@
-// 今いるページの印、メニュー、確認ダイアログ、断られた操作の理由の表示、言語の切り替え、URL のコピー、プレーヤー
+// 今いるページの印、メニュー、確認ダイアログ、断られた操作の理由の表示、言語の切り替え、URL のコピー、プレーヤー(続きから再生)
 const dialog = document.getElementById("dialog");
 
 document.addEventListener("htmx:afterSwap", (e) => {
@@ -128,11 +128,41 @@ function showArt(url) {
   art.append(img);
 }
 
+// 聴いた位置を、音声ごとにこのブラウザに覚えておき、次は続きから始める
+const KEPT = 200; // 覚えておく音声の数
+let savedAt = 0;
+
+function positions() {
+  try { return JSON.parse(localStorage.positions ?? "{}"); } catch { return {}; }
+}
+
+function savePosition() {
+  const src = audio.getAttribute("src");
+  // 読み込みや移動の途中は、位置がまだ決まっていない
+  if (!src || audio.readyState < 2 || audio.seeking) return;
+  savedAt = Date.now();
+  const kept = positions();
+  delete kept[src]; // 入れ直して、新しいものを後ろに並べる
+  // 最後まで聴いたものは、次は初めから
+  if (!audio.ended && !(audio.duration - audio.currentTime < 15)) kept[src] = Math.floor(audio.currentTime);
+  localStorage.positions = JSON.stringify(Object.fromEntries(Object.entries(kept).slice(-KEPT)));
+}
+
+audio.addEventListener("timeupdate", () => {
+  if (!audio.paused && Date.now() - savedAt > 5000) savePosition();
+});
+for (const name of ["pause", "seeked", "ended"]) audio.addEventListener(name, savePosition);
+addEventListener("pagehide", savePosition);
+
 function play({ play: src, title, episode, image, at }) {
   player.hidden = false;
   showArt(image);
   document.getElementById("player-title").textContent = title;
-  if (audio.getAttribute("src") !== src) audio.src = src;
+  if (audio.getAttribute("src") !== src) {
+    savePosition();
+    audio.src = src;
+    at ??= positions()[src];
+  }
   if (at !== undefined) audio.currentTime = Number(at);
   start();
   htmx.ajax("POST", `/episodes/${episode}/seen`, { source: player, swap: "none" });

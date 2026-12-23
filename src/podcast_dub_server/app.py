@@ -268,6 +268,7 @@ def create_app(config: Config) -> FastAPI:
             failed=len(db().in_state("failed")),
             running=converter().running,
             stopping=converter().stopping,
+            last=converter().last,
             began=converter().began,
         )
         digest = [hashlib.sha1(x.encode()).hexdigest()[:12] for x in (body, db().queue_signature())]
@@ -470,6 +471,16 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/queue/stop")
     async def stop_queue():
         converter().request_stop()
+        return _changed()
+
+    @app.post("/queue/finish")
+    async def finish_queue():
+        converter().finish_after_this(True)
+        return _changed()
+
+    @app.post("/queue/continue")
+    async def continue_queue():
+        converter().finish_after_this(False)
         return _changed()
 
     @app.post("/episodes/{episode_id}/convert")

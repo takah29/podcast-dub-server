@@ -7,7 +7,13 @@
 {# 数字は app.js が毎秒入れる。ここに書くと、表示が2秒ごとに差し替わってしまう #}
 <span class="elapsed" data-since="{{ began | int }}"></span>
 <button hx-post="/queue/stop" hx-swap="none">停止</button>
-{% if not current.error and current.stage %}
+{% if last %}
+<span>この回が終わったら止めます</span>
+<button class="quiet" hx-post="/queue/continue" hx-swap="none">取り消す</button>
+{% elif queued %}
+<button hx-post="/queue/finish" hx-swap="none">この回で止める</button>
+{% endif %}
+{% if not last and not current.error and current.stage %}
 <small>いま止めると、{{ "続きから再開できます" if current.stage == "tts" else "この工程は最初からになります" }}</small>
 {% endif %}
 {% elif running %}
