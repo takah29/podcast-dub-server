@@ -76,8 +76,12 @@ def _format_estimate(seconds: int | None, ratios: list[float]) -> str:
     """変換にかかる時間の目安。最近の回にかかった時間の、元の長さに対する倍率から出す。"""
     if not seconds:
         return ""
-    low, high = (max(round(seconds * x / 60), 1) for x in (min(ratios), max(ratios)))
-    return f"約 {low}〜{high} 分" if low < high else f"約 {low} 分"
+    low, high = (seconds * x / 60 for x in (min(ratios), max(ratios)))
+    if high < 120:
+        low, high, unit = max(round(low), 1), max(round(high), 1), "分"
+    else:
+        low, high, unit = round(low / 60, 1), round(high / 60, 1), "時間"
+    return f"約 {low}〜{high} {unit}" if low < high else f"約 {low} {unit}"
 
 
 def _format_stage(episode: sqlite3.Row) -> str:

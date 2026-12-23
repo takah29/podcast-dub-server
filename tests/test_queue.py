@@ -256,6 +256,12 @@ def test_order_cancel_and_retry(service, client, origin):
     page = client.get("/queue").text
     assert page.index("Oldest") < page.index("Middle")
     assert "約 13〜20 分" in page  # 10:05 の 1.3〜2 倍
+    assert "2 件・全部の変換に約 26〜40 分" in page
+    service.act("ep-3", "convert")  # 1:02:03 を足す
+    assert "3 件・全部の変換に約 1.8〜2.7 時間" in client.get("/queue").text
+    with sqlite3.connect(service.config.data_dir / "app.db") as con:
+        con.execute("UPDATE episodes SET duration = NULL")  # 長さを載せない番組
+    assert "3 件</p>" in client.get("/queue").text
 
 
 def test_failed_episode_goes_to_the_tail(service, origin, monkeypatch):

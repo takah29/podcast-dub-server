@@ -25,6 +25,8 @@
 {% endif %}
 <h2>待っている回</h2>
 {% if queued %}
+{% set total = queued | selectattr("duration") | sum(attribute="duration") %}
+<p class="usage">{{ queued | length }} 件{% if total %}・全部の変換に{{ total | estimate(ratios) }}{% endif %}</p>
 <ul class="list plain">
 {% with date = "変換の目安" %}{% include "_head.html" %}{% endwith %}
 {% for e in queued %}
