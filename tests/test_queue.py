@@ -437,8 +437,8 @@ def test_crash_while_finishing(server, origin, crash_at):
     assert s.feed_guids() == s.feed_guids(slug) == [f"{slug}:ep-3-ja"]
     e = s.episode("ep-3")
     media = s.config.media_dir / slug
-    assert {p.name for p in media.iterdir()} == {f"{e['id']}{x}" for x in (".json", ".mp3", ".srt")}
-    assert (media / f"{e['id']}.mp3").stat().st_size == e["ja_bytes"]
+    assert {p.name for p in media.iterdir()} == {f"{e['id']}{x}" for x in (".json", ".m4a", ".srt")}
+    assert (media / f"{e['id']}.m4a").stat().st_size == e["ja_bytes"]
     wait_for(lambda: s.work("ep-3").exists(), lambda x: not x)
 
 

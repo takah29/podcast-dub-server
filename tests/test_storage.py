@@ -77,7 +77,7 @@ def test_usage_matches_files(mixed, client, config):
 def test_done_sorted_by_size(service, client, origin, config):
     slug = service.add(origin.feed_url)
     service.convert("ep-3", "ep-1")
-    big = config.media_dir / slug / f"{service.episode('ep-3')['id']}.mp3"
+    big = config.media_dir / slug / f"{service.episode('ep-3')['id']}.m4a"
     big.write_bytes(b"x" * 5_000_000)
     page = client.get("/done?sort=size").text
     assert page.index("Newest") < page.index("Oldest")
@@ -98,7 +98,7 @@ def test_delete_ja(mixed, client, config):
     assert (after["state"], after["converted_at"], after["ja_bytes"]) == ("none", None, None)
     assert list(media.iterdir()) == []
     assert mixed.feed_guids() == mixed.feed_guids(mixed.slug) == []
-    assert client.get(f"/media/{mixed.slug}/{e['id']}.mp3").status_code == 404
+    assert client.get(f"/media/{mixed.slug}/{e['id']}.m4a").status_code == 404
     mixed.convert("ep-3")  # もう一度変換できる
 
 

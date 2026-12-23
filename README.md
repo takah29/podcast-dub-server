@@ -15,7 +15,7 @@
 
 - Linux と NVIDIA GPU(VRAM 16GB を想定)。詳しくは[エンジンの説明](https://github.com/takah29/podcast-dub-engine#必要なもの)を見てください。
 - [uv](https://docs.astral.sh/uv/)、git、ffmpeg、C コンパイラ(Ubuntu なら `sudo apt install git ffmpeg build-essential`)。C コンパイラは、変換中に PyTorch が使います。Docker で動かすなら、代わりに [Docker](#docker-で動かす) の節のもの
-- ディスクの空き 50GB ほど(モデルとその実行環境)。変換した音声は、1時間で約 40MB です。
+- ディスクの空き 50GB ほど(モデルとその実行環境)。変換した音声は、1時間で約 30MB です。
 
 ## 導入
 

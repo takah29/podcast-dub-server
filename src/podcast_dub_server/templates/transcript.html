@@ -14,7 +14,7 @@
   </div>
 </section>
 <p><small>行を押すと、そこから日本語版を再生します。</small></p>
-<ol class="list transcript" data-play="/media/{{ e.slug }}/{{ e.id }}.mp3" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">
+<ol class="list transcript" data-play="/media/{{ e.slug }}/{{ e.id }}.m4a" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">
 {% for x in items %}
   {% set cut = x.skip or x.ja_start is none %}
   <li{% if cut %} class="cut"{% else %} data-at="{{ x.ja_start }}"{% endif %}>

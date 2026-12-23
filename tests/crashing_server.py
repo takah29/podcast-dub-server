@@ -20,7 +20,7 @@ def crash_after(func):
 
 
 def half_copy(src, dst):
-    if str(dst).endswith(".mp3.part"):
+    if str(dst).endswith(".m4a.part"):
         with open(src, "rb") as f, open(dst, "wb") as g:
             g.write(f.read(1000))
         crash()

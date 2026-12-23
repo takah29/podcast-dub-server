@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import mimetypes
 import re
 import sqlite3
 import time
@@ -44,6 +45,7 @@ log = logging.getLogger(__name__)
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 50
+mimetypes.add_type("audio/mp4", ".m4a")  # Python や OS の版によっては、登録されていない
 DEFAULT_RATIOS = [1.3, 2]  # 変換にかかる時間の、元の長さに対する倍率。まだ記録が無いとき
 
 templates = Jinja2Templates(directory=HERE / "templates")

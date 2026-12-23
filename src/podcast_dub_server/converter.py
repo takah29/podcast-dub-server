@@ -24,13 +24,14 @@ from .translator import Translator
 log = logging.getLogger(__name__)
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".opus", ".wav", ".flac"}
-OUTPUTS = {"transcript.json": ".json", "ja.srt": ".srt", "ja.vbr.mp3": ".mp3"}
+OUTPUTS = {"transcript.json": ".json", "ja.srt": ".srt", "ja.m4a": ".m4a"}
 PART = ".part"  # 書きかけのファイル。起動時に消す
 KEEP = ".keep"  # keep_workdir で残した印。無ければ、変換済みの回の作業ディレクトリは消し残し
 
-# 配信用の圧縮。可変ビットレートで、エンジンの出力(160kbps 固定)の約半分になる。声の番組では、
-# 聞いて分かる劣化が出ない範囲で最も小さい段階にしている
-MP3_VBR = ["-c:a", "libmp3lame", "-q:a", "4"]
+# 配信用の圧縮。大きさはエンジンの出力(160kbps)の約4割で、声なら聞いて分かる劣化は出ない。
+# 可変ビットレートの mp3 は、再生位置を変えたときに、ブラウザーで何秒もずれるので使わない。
+# faststart は、全部を取得しなくても再生を始められるようにする
+AAC = ["-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-f", "ipod"]
 MAX_FAILURES = 2  # 続けてこの数だけ失敗したら、環境側の問題とみなして止める
 
 STAGES = {
@@ -257,15 +258,13 @@ class Converter:
     # ---- 完了 ----
 
     async def _compress(self, work: Path) -> None:
-        """配信用に、小さい mp3 を作る。"""
-        tmp = work / f"ja.vbr.mp3{PART}"
+        """配信用に、小さい m4a を作る。"""
+        tmp = work / f"ja.m4a{PART}"
         cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(work / "ja.mp3")]
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
-                *MP3_VBR,
-                "-f",
-                "mp3",
+                *AAC,
                 str(tmp),
                 stdin=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
@@ -280,7 +279,7 @@ class Converter:
             raise
         if proc.returncode:
             raise ConvertError(f"音声を圧縮できません: {err.decode('utf-8', 'replace')[-500:]}")
-        os.replace(tmp, work / "ja.vbr.mp3")
+        os.replace(tmp, work / "ja.m4a")
 
     def _publish(
         self, episode: sqlite3.Row, work: Path, fallback: bool, seconds: float | None
@@ -300,7 +299,7 @@ class Converter:
                 replace_durably(tmp, path)
         except (OSError, ValueError) as e:
             raise ConvertError(f"変換の出力を取り込めません: {e}") from e
-        size = (dst / f"{episode['id']}.mp3").stat().st_size
+        size = (dst / f"{episode['id']}.m4a").stat().st_size
         if self.config.keep_workdir:
             (work / KEEP).touch()
         self.db.finish(

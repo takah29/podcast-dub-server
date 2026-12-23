@@ -20,7 +20,7 @@
   </div>
   <div class="actions">
     {% if e.state == "done" %}
-    <button type="button" class="primary" data-play="/media/{{ e.slug }}/{{ e.id }}.mp3" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">{{ icon("play") }}日本語版</button>
+    <button type="button" class="primary" data-play="/media/{{ e.slug }}/{{ e.id }}.m4a" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">{{ icon("play") }}日本語版</button>
     {% elif e.state == "queued" %}
     <button hx-post="/episodes/{{ e.id }}/cancel" hx-swap="none">取り消し</button>
     {% elif e.state != "converting" %}

@@ -62,9 +62,9 @@ def build_feed(
         _add(
             item,
             "enclosure",
-            url=f"{base_url}/media/{e['slug']}/{e['id']}.mp3",
+            url=f"{base_url}/media/{e['slug']}/{e['id']}.m4a",
             length=str(e["ja_bytes"]),
-            type="audio/mpeg",
+            type="audio/mp4",
         )
         _add(item, f"{{{ITUNES}}}duration", str(round(e["ja_duration"])))
         _add(
