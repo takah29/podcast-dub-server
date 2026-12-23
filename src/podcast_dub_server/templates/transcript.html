@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}対訳: {{ e | shown_title }}{% endblock %}
+{% block main %}
+{% set image = e.image_url or e.channel_image_url or "" %}
+<section class="hero small">
+  {% include "_art.html" %}
+  <div class="body">
+    <h1>{{ e | shown_title }}</h1>
+    {% if e.title_ja %}<small lang="en">{{ e.title }}</small>{% endif %}
+    <div class="row">
+      <a class="tag c{{ e.channel_id % 6 }}" href="/channels/{{ e.slug }}" {{ NAV }}>{{ e.channel_title }}</a>
+      <small>{{ e.published_at | date }}</small>
+    </div>
+  </div>
+</section>
+<p><small>行を押すと、そこから日本語版を再生します。</small></p>
+<ol class="list transcript" data-play="/media/{{ e.slug }}/{{ e.id }}.mp3" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">
+{% for x in items %}
+  {% set cut = x.skip or x.ja_start is none %}
+  <li{% if cut %} class="cut"{% else %} data-at="{{ x.ja_start }}"{% endif %}>
+    <div class="who">
+      {% if cut %}<small>省略</small>{% else %}<button type="button" class="quiet" aria-label="{{ x.ja_start | duration or "0:00" }} から再生">{{ x.ja_start | duration or "0:00" }}</button>{% endif %}
+      <span class="tag c{{ speakers.index(x.speaker) % 6 }}">{{ x.speaker_name or x.speaker }}</span>
+    </div>
+    <p>{{ x.ja }}</p>
+    <p lang="en">{{ x.en }}</p>
+  </li>
+{% endfor %}
+</ol>
+{% endblock %}

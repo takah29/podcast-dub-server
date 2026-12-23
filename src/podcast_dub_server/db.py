@@ -65,6 +65,8 @@ COLUMNS = {
         "title_ja": "TEXT",
         "description_ja": "TEXT",
         "want_ja": "INTEGER NOT NULL DEFAULT 0",
+        "page_url": "TEXT",
+        "convert_seconds": "REAL",  # 変換にかかった時間。途中から再開した回は NULL
     },
 }
 
@@ -102,6 +104,9 @@ class Database:
             existing = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
             for name in columns.keys() - existing:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {columns[name]}")
+                if name == "page_url":
+                    # 変更なし(304)で済まさずに取り直し、今ある回にも入れる
+                    self.conn.execute("UPDATE channels SET etag = NULL, last_modified = NULL")
         # 訳が変わるたびに増える番号。画面が、訳を取り直すかを決めるのに使う
         self.ja_rev = int(time.time())
 
@@ -192,15 +197,15 @@ class Database:
         self.conn.executemany(
             """INSERT INTO episodes (channel_id, guid, title, description, published_at, duration,
                                      audio_url, image_url, transcript_url, is_new,
-                                     want_ja)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
+                                     want_ja, page_url)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)
                ON CONFLICT (channel_id, guid) DO UPDATE SET
                  -- 説明は取得のたびに変わる番組があるので、題名が変わったときだけ訳し直す
                  title_ja = CASE WHEN title = excluded.title THEN title_ja END,
                  title = excluded.title, description = excluded.description,
                  published_at = excluded.published_at, duration = excluded.duration,
                  audio_url = excluded.audio_url, image_url = excluded.image_url,
-                 transcript_url = excluded.transcript_url""",
+                 transcript_url = excluded.transcript_url, page_url = excluded.page_url""",
             [
                 (
                     channel_id,
@@ -213,6 +218,7 @@ class Database:
                     e.image_url,
                     e.transcript_url,
                     is_new,
+                    e.page_url,
                 )
                 for e in feed.episodes
             ],
@@ -399,13 +405,31 @@ class Database:
             (reason, episode_id),
         )
 
-    def finish(self, episode_id: int, *, fallback: bool, duration: float, size: int) -> None:
+    def finish(
+        self,
+        episode_id: int,
+        *,
+        fallback: bool,
+        duration: float,
+        size: int,
+        seconds: float | None = None,
+    ) -> None:
         self.conn.execute(
             """UPDATE episodes SET state = 'done', fallback = ?, converted_at = ?, ja_duration = ?,
-               ja_bytes = ?, stage = NULL, progress = NULL, error = NULL
+               ja_bytes = ?, convert_seconds = ?, stage = NULL, progress = NULL, error = NULL
                WHERE id = ? AND state = 'converting'""",
-            (fallback, int(time.time()), duration, size, episode_id),
+            (fallback, int(time.time()), duration, size, seconds, episode_id),
         )
+
+    def convert_ratios(self, count: int = 3) -> list[float]:
+        """最近の回の変換にかかった時間の、元の長さに対する倍率。"""
+        rows = self.conn.execute(
+            """SELECT convert_seconds / duration AS ratio FROM episodes
+               WHERE state = 'done' AND convert_seconds > 0 AND duration > 0
+               ORDER BY converted_at DESC LIMIT ?""",
+            (count,),
+        )
+        return [r["ratio"] for r in rows]
 
     def fail(self, episode_id: int, error: str) -> None:
         self.conn.execute(

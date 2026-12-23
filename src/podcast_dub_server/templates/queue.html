@@ -17,7 +17,7 @@
     <div class="status">
       <span class="chip converting">変換中</span>
     </div>
-    <span class="date">{{ e.duration | estimate }}</span>
+    <span class="date">{{ e.duration | estimate(ratios) }}</span>
     <span class="length">{{ e.duration | duration }}</span>
   </li>
 {% endfor %}
@@ -39,7 +39,7 @@
       {% if e.stage %}<small>途中まで済み({{ e | stage }})</small>{% endif %}
       {% if e.usage.work %}<small>途中データ {{ e.usage.work | size }}</small>{% endif %}
     </div>
-    <span class="date">{{ e.duration | estimate }}</span>
+    <span class="date">{{ e.duration | estimate(ratios) }}</span>
     <span class="length">{{ e.duration | duration }}</span>
     <div class="actions">
       {% if not loop.first %}<button hx-post="/episodes/{{ e.id }}/top" hx-swap="none">先頭へ</button>{% endif %}
@@ -72,7 +72,7 @@
       {% if e.stage %}<small>{{ e | stage }}</small>{% endif %}
       {% if e.usage.work %}<small>途中データ {{ e.usage.work | size }}</small>{% endif %}
     </div>
-    <span class="date">{{ e.duration | estimate }}</span>
+    <span class="date">{{ e.duration | estimate(ratios) }}</span>
     <span class="length">{{ e.duration | duration }}</span>
     <div class="actions">
       <button hx-post="/episodes/{{ e.id }}/convert" hx-swap="none">再試行</button>

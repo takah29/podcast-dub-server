@@ -4,6 +4,8 @@
 <span class="chip converting">変換中</span>
 <strong class="now">{{ current | shown_title }}</strong>
 <span class="stage">{{ current.error or current | stage or "音声を取得中" }}</span>
+{# 数字は app.js が毎秒入れる。ここに書くと、表示が2秒ごとに差し替わってしまう #}
+<span class="elapsed" data-since="{{ began | int }}"></span>
 <button hx-post="/queue/stop" hx-swap="none">停止</button>
 {% if not current.error and current.stage %}
 <small>いま止めると、{{ "続きから再開できます" if current.stage == "tts" else "この工程は最初からになります" }}</small>

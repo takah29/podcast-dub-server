@@ -3,11 +3,13 @@
 import json
 import re
 import sqlite3
+from html import unescape
 
 import pytest
 from conftest import wait_for
 
 from podcast_dub_server import app, search
+from podcast_dub_server.db import Database
 
 
 def ids(page: str) -> list[int]:
@@ -183,3 +185,55 @@ def test_search_continues_on_scroll(service, client, origin, monkeypatch):
         page = client.get(more[1].replace("&amp;", "&")).text
         seen += ids(page)
     assert len(seen) == len(set(seen)) == 5
+
+
+def test_link_to_original_page(service, client, origin):
+    slug = service.add(origin.feed_url)
+    with sqlite3.connect(service.config.data_dir / "app.db") as con:
+        con.execute("UPDATE episodes SET page_url = NULL")
+        con.execute("ALTER TABLE episodes DROP COLUMN page_url")
+    # 前からある DB でも、次の取得で、変更が無くても URL が入る
+    Database(service.config.data_dir / "app.db").close()
+    assert service.sql("SELECT etag FROM channels")[0]["etag"] is None
+    client.post(f"/channels/{slug}/refresh")
+    page = client.get(f"/channels/{slug}").text
+    assert page.count("元のページ") == 1
+    assert 'href="https://example.com/ep3?a=1&amp;b=2" target="_blank"' in page
+
+
+@pytest.mark.parametrize(
+    ("text", "urls"),
+    [
+        ("See https://a.example/x?b=1&c=2.", ["https://a.example/x?b=1&amp;c=2"]),
+        (
+            "(https://a.example/x), https://b.example/y_(z)",
+            ["https://a.example/x", "https://b.example/y_(z)"],
+        ),
+        ("詳しくはhttps://a.example/xを参照。", ["https://a.example/x"]),
+        ('https://a.example/"onclick="x', ["https://a.example/"]),
+        ("javascript:alert(1) <b>", []),
+    ],
+)
+def test_urls_become_links(text, urls):
+    html = str(app._links(text))
+    assert re.findall(r'<a href="([^"]*)"', html) == urls
+    assert "<b>" not in html
+    assert unescape(re.sub(r"</?a[^>]*>", "", html)) == text
+
+
+def test_transcript(service, client, origin):
+    slug = service.add(origin.feed_url)
+    url = f"/episodes/{service.episode('ep-3')['id']}/transcript"
+    assert client.get(url).status_code == 404  # まだ変換していない
+    assert "対訳を読む" not in client.get(f"/channels/{slug}").text
+    service.convert("ep-3")
+    assert f'href="{url}"' in client.get("/done").text
+    page = client.get(url).text
+    assert "Hello." in page and "こんにちは。" in page and 'data-at="0.0"' in page
+    # 日本語版で省いた発話は、押せない行にする
+    path = next(service.config.media_dir.glob("*/*.json"))
+    doc = json.loads(path.read_text())
+    doc["items"][0] |= {"skip": True, "ja_start": None, "ja_end": None}
+    path.write_text(json.dumps(doc))
+    page = client.get(url).text
+    assert "省略" in page and "data-at" not in page

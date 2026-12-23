@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 import time
 from datetime import datetime
@@ -20,6 +21,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 import segno
+from dub_core.schemas import Transcript
 from fastapi import FastAPI, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -42,6 +44,7 @@ log = logging.getLogger(__name__)
 
 HERE = Path(__file__).parent
 PAGE_SIZE = 50
+DEFAULT_RATIOS = [1.3, 2]  # 変換にかかる時間の、元の長さに対する倍率。まだ記録が無いとき
 
 templates = Jinja2Templates(directory=HERE / "templates")
 
@@ -67,12 +70,12 @@ def _format_size(size: int) -> str:
     return f"{max(size / 1e6, 0.1):.1f} MB"
 
 
-def _format_estimate(seconds: int | None) -> str:
-    """変換にかかる時間の目安。元の長さの 1.3〜2 倍。"""
+def _format_estimate(seconds: int | None, ratios: list[float]) -> str:
+    """変換にかかる時間の目安。最近の回にかかった時間の、元の長さに対する倍率から出す。"""
     if not seconds:
         return ""
-    low, high = (max(round(seconds * x / 60), 1) for x in (1.3, 2))
-    return f"約 {low}〜{high} 分"
+    low, high = (max(round(seconds * x / 60), 1) for x in (min(ratios), max(ratios)))
+    return f"約 {low}〜{high} 分" if low < high else f"約 {low} 分"
 
 
 def _format_stage(episode: sqlite3.Row) -> str:
@@ -99,6 +102,22 @@ def _qr(url: str) -> Markup:
     return Markup(svg)
 
 
+_URL = re.compile(r"https?://[!-~]+", re.IGNORECASE)
+
+
+def _links(text: str) -> Markup:
+    """文中の URL を、新しいタブで開くリンクにする。"""
+    out, end = Markup(), 0
+    for m in _URL.finditer(text):
+        url = re.split(r"[<>\"]", m[0])[0].rstrip(".,;:!?'*]")
+        if url.endswith(")") and "(" not in url:  # URL を囲むかっこ
+            url = url.rstrip(").,;:!?'")
+        out += text[end : m.start()]
+        out += Markup('<a href="{0}" target="_blank" rel="noopener noreferrer">{0}</a>').format(url)
+        end = m.start() + len(url)
+    return out + text[end:]
+
+
 def _shown_title(episode: sqlite3.Row) -> str:
     return episode["title_ja"] or episode["title"]
 
@@ -115,6 +134,7 @@ templates.env.filters.update(
     ja_state=_ja_state,
     ago=_format_ago,
     qr=_qr,
+    links=_links,
     date=_format_date,
     duration=_format_duration,
     size=_format_size,
@@ -242,6 +262,7 @@ def create_app(config: Config) -> FastAPI:
             failed=len(db().in_state("failed")),
             running=converter().running,
             stopping=converter().stopping,
+            began=converter().began,
         )
         digest = [hashlib.sha1(x.encode()).hexdigest()[:12] for x in (body, db().queue_signature())]
         new = db().count_new()
@@ -361,6 +382,17 @@ def create_app(config: Config) -> FastAPI:
             episodes.sort(key=lambda e: e["usage"].total, reverse=True)
         return render(request, "done.html", episodes=episodes, sort=sort)
 
+    @app.get("/episodes/{episode_id}/transcript")
+    async def show_transcript(request: Request, episode_id: int):
+        """英語と日本語の対訳。変換の完了時に保存したものを使う。"""
+        e = find_episode(episode_id)
+        try:
+            doc = Transcript.load(config.media_dir / e["slug"] / f"{e['id']}.json")
+        except (OSError, ValueError) as error:
+            raise HTTPException(404, "この回の対訳はありません") from error
+        speakers = list(dict.fromkeys(x.speaker for x in doc.items))
+        return render(request, "transcript.html", e=e, items=doc.items, speakers=speakers)
+
     @app.get("/queue")
     async def show_queue(request: Request):
         # 画面全体でも、一覧の部分だけの取り直しでも、同じものを返す(hx-select で切り出す)
@@ -370,6 +402,7 @@ def create_app(config: Config) -> FastAPI:
             queued=with_usage(db().in_state("queued")),
             failed=with_usage(db().in_state("failed")),
             current=db().in_state("converting"),
+            ratios=db().convert_ratios() or DEFAULT_RATIOS,
         )
 
     # ---- 部分更新 ----

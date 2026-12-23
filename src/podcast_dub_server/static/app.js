@@ -19,13 +19,27 @@ document.addEventListener("htmx:sendError", (e) => {
 function markPage() {
   for (const a of document.querySelectorAll("nav a")) {
     const path = a.getAttribute("href");
-    const here = path === "/" ? location.pathname === "/" : location.pathname.startsWith(path);
+    const page = location.pathname.replace(/^\/episodes\/.*/, "/done"); // 対訳は、変換済みの回のページ
+    const here = path === "/" ? page === "/" : page.startsWith(path);
     if (here) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
 }
 markPage();
 document.addEventListener("htmx:afterSettle", markPage);
+
+// 変換の経過時間
+function showElapsed() {
+  for (const el of document.querySelectorAll("[data-since]")) {
+    const s = Math.max(Math.floor(Date.now() / 1000 - el.dataset.since), 0);
+    const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+    const two = (n) => String(n).padStart(2, "0");
+    el.textContent = `経過 ${h ? `${h}:${two(m)}` : m}:${two(s % 60)}`;
+  }
+}
+showElapsed();
+setInterval(showElapsed, 1000);
+document.addEventListener("htmx:afterSettle", showElapsed);
 
 // 開いたメニューは、外側か中のボタンを押すと閉じる
 document.addEventListener("click", (e) => {
@@ -114,11 +128,12 @@ function showArt(url) {
   art.append(img);
 }
 
-function play({ play: src, title, episode, image }) {
+function play({ play: src, title, episode, image, at }) {
   player.hidden = false;
   showArt(image);
   document.getElementById("player-title").textContent = title;
   if (audio.getAttribute("src") !== src) audio.src = src;
+  if (at !== undefined) audio.currentTime = Number(at);
   start();
   htmx.ajax("POST", `/episodes/${episode}/seen`, { source: player, swap: "none" });
   if ("mediaSession" in navigator) {
@@ -127,6 +142,30 @@ function play({ play: src, title, episode, image }) {
     navigator.mediaSession.setActionHandler("seekforward", () => skip(30));
   }
 }
+
+// ---- 対訳。行を押すとそこから再生し、再生中の行に印を付ける ----
+
+document.addEventListener("click", (e) => {
+  const line = e.target.closest(".transcript [data-at]");
+  // 文字を選択しているときは、再生しない
+  if (!line || (!e.target.closest("button") && String(getSelection()))) return;
+  play({ ...line.parentElement.dataset, at: line.dataset.at });
+});
+
+function markLine() {
+  const list = document.querySelector(".transcript");
+  if (!list) return;
+  const playing = audio.getAttribute("src") === list.dataset.play;
+  let now = null;
+  for (const line of list.querySelectorAll("[data-at]")) {
+    if (playing && Number(line.dataset.at) <= audio.currentTime + 0.05) now = line;
+  }
+  if (now?.hasAttribute("aria-current")) return;
+  list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  now?.setAttribute("aria-current", "true");
+}
+for (const name of ["timeupdate", "seeked", "emptied"]) audio.addEventListener(name, markLine);
+document.addEventListener("htmx:afterSettle", markLine);
 
 // ---- URL のコピー ----
 

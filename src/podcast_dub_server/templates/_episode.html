@@ -13,6 +13,7 @@
     {% if e.state == "done" %}
     <small>{{ e.ja_duration | duration }}・{{ e.usage.total | size }}</small>
     {% if e.fallback %}<small>一部を標準音声で代替</small>{% endif %}
+    <a class="read" href="/episodes/{{ e.id }}/transcript" {{ NAV }}>対訳を読む</a>
     {% elif e.usage.work and e.state != "converting" %}
     <small>途中データ {{ e.usage.work | size }}</small>
     {% endif %}

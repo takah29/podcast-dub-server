@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -75,6 +76,7 @@ class Converter:
         self.gpu = translator.gpu  # 番組情報の翻訳と、同時に GPU を使わないため
         self._task: asyncio.Task | None = None
         self._stop_requested = False
+        self.began = 0.0  # いまの回の変換を始めた時刻。他の dub を待った分は含めない
 
     @property
     def running(self) -> bool:
@@ -118,6 +120,7 @@ class Converter:
         failures = 0
         while episode := self.db.take_next():
             log.info("変換開始: %s", episode["title"])
+            self.began = time.time()
             try:
                 await self._convert(episode)
                 failures = 0
@@ -146,9 +149,11 @@ class Converter:
                 self.db.set_waiting(episode["id"], "この回のタイトルと説明を翻訳中")
                 await self.translator.translate_episode(episode)
             self.db.set_waiting(episode["id"], None)
+            fresh = not (work / "manifest.json").exists()
             while (code := await self._run_engine(episode, source, work, meta)) == engine.BUSY:
                 self.db.set_waiting(episode["id"], "他の dub の終了待ち")
                 await asyncio.sleep(engine.BUSY_RETRY)
+                self.began = time.time()
         if code not in (engine.OK, engine.FALLBACK):
             reason = (
                 engine.tail(work / "dub.stderr.log") or f"dub が終了コード {code} で終わりました"
@@ -157,7 +162,9 @@ class Converter:
                 f"サービス側の不具合です。{reason}" if code == engine.USAGE else reason
             )
         await self._compress(work)
-        self._publish(episode, work, fallback=code == engine.FALLBACK)
+        # 途中から再開した回は、かかった時間が分からない
+        seconds = time.time() - self.began if fresh else None
+        self._publish(episode, work, code == engine.FALLBACK, seconds)
 
     # ---- 入力。最初の変換開始時に作り、変換が終わるまで作り直さない ----
     # 中身が変わると、エンジンが途中から再開できず、終わったステージもやり直しになるため
@@ -275,7 +282,9 @@ class Converter:
             raise ConvertError(f"音声を圧縮できません: {err.decode('utf-8', 'replace')[-500:]}")
         os.replace(tmp, work / "ja.vbr.mp3")
 
-    def _publish(self, episode: sqlite3.Row, work: Path, fallback: bool) -> None:
+    def _publish(
+        self, episode: sqlite3.Row, work: Path, fallback: bool, seconds: float | None
+    ) -> None:
         """出力を配信用の場所に移し、フィードに載せる。何度行っても結果は同じ。
 
         途中で停止の要求が割り込まないよう、await を挟まずに最後まで行う。
@@ -294,6 +303,8 @@ class Converter:
         size = (dst / f"{episode['id']}.mp3").stat().st_size
         if self.config.keep_workdir:
             (work / KEEP).touch()
-        self.db.finish(episode["id"], fallback=fallback, duration=duration, size=size)
+        self.db.finish(
+            episode["id"], fallback=fallback, duration=duration, size=size, seconds=seconds
+        )
         if not self.config.keep_workdir:
             shutil.rmtree(work, ignore_errors=True)

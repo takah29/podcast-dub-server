@@ -12,10 +12,11 @@
   {% else %}
   <button class="lang" hx-post="/episodes/{{ e.id }}/translate" hx-swap="none">日本語に訳す</button>
   {% endif %}
+  {% if e.page_url %}<a class="source" href="{{ e.page_url }}" target="_blank" rel="noopener noreferrer">元のページ</a>{% endif %}
   {% if e.description %}
   <details><summary>説明</summary>
-    <p class="description en" lang="en">{{ e.description }}</p>
-    {% if state == "ja" %}<p class="description ja">{{ e.description_ja or e.description }}</p>{% endif %}
+    <p class="description en" lang="en">{{ e.description | links }}</p>
+    {% if state == "ja" %}<p class="description ja">{{ (e.description_ja or e.description) | links }}</p>{% endif %}
   </details>
   {% endif %}
 </div>

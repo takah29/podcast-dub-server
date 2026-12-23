@@ -1,8 +1,10 @@
 """キュー、停止と再開、起動と終了。"""
 
 import os
+import re
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -57,6 +59,8 @@ def test_stop_and_resume(service, origin, config, monkeypatch, slow_tts):
     assert service.wait_stage("ep-3", "tts")["state"] == "converting"
     status = service.wait_status(lambda s: "120/480" in s)
     assert "ステージ 6/7:読み上げ 120/480" in status and "続きから再開できます" in status
+    [since] = re.findall(r'data-since="(\d+)"', status)
+    assert 0 <= time.time() - int(since) < 60
     # ログは、変換が終わるのを待たずに読める
     assert "120/480" in (service.work("ep-3") / "dub.stdout.log").read_text()
     processes = engine_processes(psutil.Process())
@@ -436,3 +440,28 @@ def test_crash_while_finishing(server, origin, crash_at):
     assert {p.name for p in media.iterdir()} == {f"{e['id']}{x}" for x in (".json", ".mp3", ".srt")}
     assert (media / f"{e['id']}.mp3").stat().st_size == e["ja_bytes"]
     wait_for(lambda: s.work("ep-3").exists(), lambda x: not x)
+
+
+def test_estimate_from_recent_conversions(service, client, origin):
+    service.add(origin.feed_url)
+    service.convert("ep-3")
+    [row] = service.sql("SELECT * FROM episodes WHERE guid = 'ep-3'")
+    assert 0 < row["convert_seconds"] < 60
+    with sqlite3.connect(service.config.data_dir / "app.db") as con:
+        con.execute("UPDATE episodes SET convert_seconds = duration * 0.9 WHERE guid = 'ep-3'")
+    service.enqueue("ep-1")
+    assert "約 9 分" in client.get("/queue").text  # 10:05 の 0.9 倍
+
+
+def test_resumed_conversion_is_not_timed(service, monkeypatch, origin):
+    monkeypatch.setenv("FAKE_DUB_DELAY", "30")
+    monkeypatch.setenv("FAKE_DUB_SLOW", "tts")
+    service.add(origin.feed_url)
+    service.enqueue("ep-3")
+    service.start()
+    service.wait_status(lambda s: "120/480" in s)
+    service.stop()
+    service.wait("ep-3", "queued")
+    monkeypatch.setenv("FAKE_DUB_DELAY", "0")
+    service.start()
+    assert service.wait("ep-3", "done")["convert_seconds"] is None

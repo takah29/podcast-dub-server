@@ -22,7 +22,7 @@
 </section>
 {% if channel.refresh_error %}<p class="error">{{ channel.refresh_error }}</p>{% endif %}
 {% if channel.description %}
-<details class="about"><summary>番組の説明</summary><p class="description">{{ channel.description_ja or channel.description }}</p></details>
+<details class="about"><summary>番組の説明</summary><p class="description">{{ (channel.description_ja or channel.description) | links }}</p></details>
 {% endif %}
 {% with label = "この番組のフィード", url = base_url ~ "/feeds/" ~ channel.slug ~ ".xml" %}{% include "_feed_url.html" %}{% endwith %}
 <div class="head">

@@ -31,6 +31,8 @@ def test_all_transcript_tags_are_considered(origin):
     feed = parse_feed(origin.feed_xml.encode())
     assert feed.episodes[0].transcript_url == f"{origin.url}/t/3.vtt"
     assert feed.episodes[2].transcript_url is None
+    assert feed.episodes[0].page_url == "https://example.com/ep3?a=1&b=2"
+    assert feed.episodes[2].page_url is None
 
 
 def test_pick_transcript():

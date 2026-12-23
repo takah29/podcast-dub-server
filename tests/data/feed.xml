@@ -10,6 +10,7 @@
   <item>
     <title>Newest &amp; greatest</title>
     <guid isPermaLink="false">ep-3</guid>
+    <link>https://example.com/ep3?a=1&amp;b=2</link>
     <pubDate>Wed, 03 Dec 2025 10:00:00 +0000</pubDate>
     <itunes:summary>itunes summary 3</itunes:summary>
     <description>short 3</description>

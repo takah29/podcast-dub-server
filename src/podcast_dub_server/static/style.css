@@ -110,7 +110,8 @@ nav a[aria-current] { background: var(--raised); color: var(--text); }
 #status { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .7rem; margin-left: auto; font-size: .87rem;
   min-width: 0; }
 .now { max-width: 18rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.waiting { color: var(--muted); }
+.waiting, .elapsed { color: var(--muted); }
+.elapsed { font-variant-numeric: tabular-nums; }
 
 /* ---- ページ ---- */
 main { flex: 1; width: 100%; max-width: 76rem; margin: 0 auto; padding: 1.6rem 1.2rem 3rem; overflow-wrap: anywhere; }
@@ -178,8 +179,23 @@ main { flex: 1; width: 100%; max-width: 76rem; margin: 0 auto; padding: 1.6rem 1
 .info { display: contents; }
 .info[data-lang="ja"] .en, .info[data-lang="en"] .ja { display: none; }
 .info .lang { order: 3; min-height: 1.8rem; padding: 0; background: none; font-size: .82rem; color: var(--link); }
+.info .source { order: 3; font-size: .82rem; }
 .info details[open] { order: 4; flex-basis: 100%; }
 .episode:has([name="ids"]:checked) { background: #302f3d; }
+
+.read { font-size: .82rem; }
+
+/* 対訳 */
+.hero.small .art { width: 5rem; }
+.transcript > li { display: grid; grid-template-columns: 8.5rem 1fr 1fr; gap: .4rem 1.4rem; padding: .8rem 1rem; }
+.transcript > [data-at] { cursor: pointer; }
+.transcript > [data-at]:hover { background: #2f3034; }
+.transcript > [aria-current] { background: #302f3d; box-shadow: inset 3px 0 var(--accent); }
+.transcript p { margin: 0; }
+.transcript [lang="en"] { font-size: .92rem; color: var(--muted); }
+.who { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
+.who button { min-height: 1.6rem; padding: 0 .5rem; margin-left: -.5rem; font-variant-numeric: tabular-nums; }
+.cut { opacity: .5; }
 
 /* チェックが付いている間だけ出す */
 .bulk { display: none; position: sticky; top: 4.5rem; z-index: 1; text-align: center; }
@@ -254,6 +270,8 @@ input[type="range"]::-moz-range-thumb { width: .95rem; height: .95rem; border: 0
   h1 { font-size: 1.3rem; }
   .bulk { top: .6rem; }
   .find { flex-basis: 100%; }
+  .transcript > li { grid-template-columns: 1fr; padding: .8rem; }
+  .who { flex-direction: row; align-items: center; }
   .shows > .episode { grid-template: "art body length" "art status actions" / 3rem 1fr auto; }
   .hero { gap: 1rem; }
   .hero .art { width: 6.5rem; }

@@ -34,6 +34,7 @@ class ParsedEpisode:
     audio_url: str
     image_url: str | None
     transcript_url: str | None
+    page_url: str | None  # 元の番組の、その回の Web ページ
 
 
 @dataclass
@@ -156,6 +157,7 @@ def parse_feed(raw: bytes) -> ParsedFeed:
                 audio_url=audio_url,
                 image_url=_http_url(e.get("image", {}).get("href")),
                 transcript_url=transcript_url,
+                page_url=_http_url(e.get("link")),
             )
         )
     if d.entries and not episodes:
