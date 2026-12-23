@@ -1,5 +1,8 @@
 <li class="episode">
+  {# 画像を押すと、番組のサイトのこの回のページを開く #}
+  {% if e.page_url %}<a class="source" href="{{ e.page_url }}" target="_blank" rel="noopener noreferrer" title="元のページを開く" aria-label="元のページを開く">{% endif %}
   {% with image = e.image_url or e.channel_image_url %}{% include "_art.html" %}{% endwith %}
+  {% if e.page_url %}</a>{% endif %}
   <div class="body">
     {% include "_info.html" %}
     {% if not channel %}<a class="tag c{{ e.channel_id % 6 }}" href="/channels/{{ e.slug }}" {{ NAV }}>{{ e.channel_title }}</a>{% endif %}

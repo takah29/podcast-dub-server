@@ -12,7 +12,6 @@
   {% else %}
   <button class="lang" hx-post="/episodes/{{ e.id }}/translate" hx-swap="none">日本語に訳す</button>
   {% endif %}
-  {% if e.page_url %}<a class="source" href="{{ e.page_url }}" target="_blank" rel="noopener noreferrer">元のページ</a>{% endif %}
   {% if e.description %}
   <details><summary>説明</summary>
     <p class="description en" lang="en">{{ e.description | links }}</p>

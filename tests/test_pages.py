@@ -197,7 +197,7 @@ def test_link_to_original_page(service, client, origin):
     assert service.sql("SELECT etag FROM channels")[0]["etag"] is None
     client.post(f"/channels/{slug}/refresh")
     page = client.get(f"/channels/{slug}").text
-    assert page.count("元のページ") == 1
+    assert page.count('class="source"') == 1
     assert 'href="https://example.com/ep3?a=1&amp;b=2" target="_blank"' in page
 
 
