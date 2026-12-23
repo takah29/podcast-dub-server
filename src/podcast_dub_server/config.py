@@ -38,6 +38,7 @@ class Config(BaseModel):
     port: int = 8710
     data_dir: Path = Field(Path("~/.local/share/podcast-dub-server"), validate_default=True)
     refresh_interval_min: int = Field(60, ge=1)
+    audio_kbps: int = Field(64, ge=32, le=160)  # 上限は、エンジンの出力の 160kbps
     keep_workdir: bool = False
     engine: Engine = Field(default_factory=Engine)
 

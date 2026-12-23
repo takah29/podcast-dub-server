@@ -6,8 +6,11 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 
 import pytest
-from conftest import BASE_URL
+from conftest import BASE_URL, Service
 from dub_core.schemas import Meta
+from fastapi.testclient import TestClient
+
+from podcast_dub_server.app import create_app
 
 ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
@@ -300,3 +303,17 @@ def test_download_failure(service, origin):
     service.start()
     assert "元の音声を取得できません" in service.wait("ep-1", "failed")["error"]
     service.wait("ep-3", "done")  # 1話が失敗しても次へ進む
+
+
+def test_audio_bitrate_is_configurable(config, origin):
+    sizes = []
+    for kbps in (32, 96):
+        c = config.model_copy(
+            update={"audio_kbps": kbps, "data_dir": config.data_dir.with_name(f"d{kbps}")}
+        )
+        with TestClient(create_app(c)) as client:
+            service = Service(client, c)
+            service.add(origin.feed_url)
+            service.convert("ep-3")
+            sizes.append(service.episode("ep-3")["ja_bytes"])
+    assert sizes[0] * 2 < sizes[1]

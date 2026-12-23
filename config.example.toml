@@ -8,6 +8,9 @@ port = 8710
 # 新着を取得する間隔(分)
 # refresh_interval_min = 60
 
+# 日本語版の音声のビットレート(kbps、32〜160)。64 なら1時間で約 30MB。次に変換する回から効く
+# audio_kbps = 64
+
 # 変換が終わった回の作業ファイル(1話で 1GB 近く)を残す
 # keep_workdir = true
 

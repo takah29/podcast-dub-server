@@ -111,6 +111,7 @@ RSS の URL を登録できるアプリなら、ほかのものでも使えま�
 | `port` | `8710` | 待ち受けるポート |
 | `data_dir` | `~/.local/share/podcast-dub-server` | 番組の情報と音声の置き場所 |
 | `refresh_interval_min` | `60` | 新着を取得する間隔(分) |
+| `audio_kbps` | `64` | 日本語版の音声のビットレート(kbps、32〜160)。大きいほど音質が良く、ファイルも大きくなります。次に変換する回から効きます |
 | `keep_workdir` | `false` | 変換の途中のファイル(1話で最大 1GB ほど)を、変換後も残す |
 | `[engine]` `command` | 同じ環境の `dub` | エンジンのコマンド |
 | `[engine]` `config` | なし | エンジンの設定(YAML)。声や読み上げのモデルを変えられます |

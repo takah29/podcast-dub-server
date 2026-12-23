@@ -128,14 +128,16 @@ def test_conversion_goes_on_when_translation_fails(service, origin, monkeypatch)
 def test_gives_way_to_conversion_and_keeps_finished(service, client, origin, monkeypatch):
     """変換を始めると裏の翻訳は途中で止まり、訳し終えた分は残る。残りは変換の後に訳す。"""
     monkeypatch.setenv("FAKE_DUB_TEXT_DELAY", "1")
+    monkeypatch.setenv("FAKE_DUB_SLOW", "tts")
+    monkeypatch.setenv("FAKE_DUB_DELAY", "1")
     slug = service.add(origin.feed_url)
     client.get(f"/channels/{slug}")
     # 番組、ep-3、Middle、ep-1 の順に、1回の起動で訳す
     wait_ja(service, "ep-3")
     service.enqueue("ep-1")
     service.start()
-    done = service.wait("ep-1", "done")
-    assert done["title_ja"] == "訳:Oldest"
+    # GPU が空く圧縮の間に翻訳が再開するので、変換が終わる前に確かめる
+    assert service.wait_stage("ep-1", "tts")["title_ja"] == "訳:Oldest"
     [middle] = service.sql("SELECT * FROM episodes WHERE title = 'Middle'")
     assert middle["title_ja"] is None and middle["want_ja"] == 1  # 失敗とは扱わない
     wait_for(

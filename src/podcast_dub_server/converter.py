@@ -28,10 +28,10 @@ OUTPUTS = {"transcript.json": ".json", "ja.srt": ".srt", "ja.m4a": ".m4a"}
 PART = ".part"  # 書きかけのファイル。起動時に消す
 KEEP = ".keep"  # keep_workdir で残した印。無ければ、変換済みの回の作業ディレクトリは消し残し
 
-# 配信用の圧縮。大きさはエンジンの出力(160kbps)の約4割で、声なら聞いて分かる劣化は出ない。
+# 配信用の圧縮。ビットレートは設定の audio_kbps。
 # 可変ビットレートの mp3 は、再生位置を変えたときに、ブラウザーで何秒もずれるので使わない。
 # faststart は、全部を取得しなくても再生を始められるようにする
-AAC = ["-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-f", "ipod"]
+AAC = ["-c:a", "aac", "-movflags", "+faststart", "-f", "ipod"]
 MAX_FAILURES = 2  # 続けてこの数だけ失敗したら、環境側の問題とみなして止める
 
 STAGES = {
@@ -265,6 +265,8 @@ class Converter:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 *AAC,
+                "-b:a",
+                f"{self.config.audio_kbps}k",
                 str(tmp),
                 stdin=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
