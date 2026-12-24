@@ -89,7 +89,7 @@ def test_feed_order_and_titles(service, client, origin):
     # 画面の「変換済み」は、変換した順。変換した日時も出す
     page = client.get("/done").text
     assert page.index("Oldest") < page.index("Newest &amp; greatest")
-    assert page.count(f"変換 {datetime.now():%Y-%m-%d}") == 2
+    assert page.count(f"変換済み {datetime.now():%Y-%m-%d}") == 2
     # guid は変わらない
     assert ET.tostring(all_[0].find("guid")) == before[0]
 

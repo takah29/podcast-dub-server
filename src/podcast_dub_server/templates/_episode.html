@@ -8,11 +8,10 @@
   <label class="check"><input type="checkbox" name="ids" value="{{ e.id }}" aria-label="選ぶ"></label>
   {% endif %}
   <div class="status">
-    <span class="chip {{ e.state }}">{{ names[e.state] }}</span>
+    <span class="chip {{ e.state }}">{{ names[e.state] }}{% if e.state == "done" %} {{ e.converted_at | datetime }}{% endif %}</span>
     {% if e.is_new %}<span class="chip new">新着</span>{% endif %}
     {% if e.state == "done" %}
     <small>{{ e.ja_duration | duration }}・{{ e.usage.total | size }}</small>
-    <small>変換 {{ e.converted_at | datetime }}</small>
     {% if e.fallback %}<small>一部を標準音声で代替</small>{% endif %}
     <a class="read" href="/episodes/{{ e.id }}/transcript" {{ NAV }}>対訳を読む</a>
     {% elif e.usage.work and e.state != "converting" %}
