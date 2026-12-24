@@ -98,8 +98,7 @@ header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; a
   padding: .6rem 1.2rem; background: var(--head); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; color: var(--text); }
 .brand:hover { text-decoration: none; }
-.brand span { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: .4rem;
-  background: var(--accent); color: #fff; }
+.brand img { width: 1.8rem; height: 1.8rem; border-radius: .4rem; }
 nav { display: flex; gap: .2rem; }
 nav a { position: relative; display: flex; align-items: center; gap: .4rem; padding: .3rem .8rem; border-radius: .4rem;
   font-size: .9rem; font-weight: 500; color: var(--muted); }

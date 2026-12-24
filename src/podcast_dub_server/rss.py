@@ -24,7 +24,7 @@ def build_feed(
     base_url: str, episodes: list[sqlite3.Row], channel: sqlite3.Row | None = None
 ) -> bytes:
     """`channel` を渡せばその番組の、渡さなければ全番組のフィード。"""
-    default_image = f"{base_url}/static/cover.png"
+    default_image = f"{base_url}/static/podcast-dub.png"
     rss = ET.Element("rss", {"version": "2.0"})
     ch = ET.SubElement(rss, "channel")
     if channel:
@@ -32,7 +32,7 @@ def build_feed(
         description = channel["description_ja"] or channel["description"] or title
         image = channel["image_url"] or default_image
     else:
-        title, description = "日本語版ポッドキャスト", "変換済みのすべての回"
+        title, description = "Podcast Dub", "変換済みのすべての回"
         image = default_image
     _add(ch, "title", title)
     _add(ch, "link", base_url)

@@ -117,8 +117,8 @@ def image_path(client, slug):
 def test_artwork_is_small_jpeg(service, client, origin, config):
     slug = service.add(origin.feed_url)
     service.convert("ep-3")
-    # 大きい画像(cover.png は 1400×1400)
-    cover = client.get("/static/cover.png").content
+    # 大きい画像(podcast-dub.png は 1400×1400)
+    cover = client.get("/static/podcast-dub.png").content
     set_image(config, origin.put("/art.jpg?x=1", cover))
     path = image_path(client, slug)
     assert image_path(client, "all") == path
@@ -168,7 +168,7 @@ def test_range_and_head(service, client, origin):
     for name in (slug, "all"):
         assert client.head(f"/feeds/{name}.xml").status_code == 200
     assert client.get("/feeds/unknown.xml").status_code == 404
-    assert client.get("/static/cover.png").headers["content-type"] == "image/png"
+    assert client.get("/static/podcast-dub.png").headers["content-type"] == "image/png"
 
 
 # ---- 番組の追加と更新 ----

@@ -193,7 +193,9 @@ templates.env.globals["FILTER"] = NAV.replace("show:window:top", "show:none")
 
 # 更新した後に、ブラウザが控えた古い CSS と JS を使わないよう、中身が変わると URL も変える
 STATIC_VERSION = hashlib.sha1(
-    b"".join((HERE / "static" / x).read_bytes() for x in ("style.css", "app.js", "icons.svg"))
+    b"".join(
+        (HERE / "static" / x).read_bytes() for x in ("style.css", "app.js", "icons.svg", "logo.svg")
+    )
 ).hexdigest()[:8]
 templates.env.globals["V"] = STATIC_VERSION
 

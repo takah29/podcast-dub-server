@@ -7,15 +7,15 @@
 <meta name="htmx-config" content='{"historyCacheSize": 0, "responseHandling": [
   {"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "422", "swap": true},
   {"code": "[45]..", "swap": false, "error": true}]}'>
-<title>{% block title %}Podcast Dub{% endblock %}</title>
-<link rel="icon" href="/static/cover.png">
+<title>Podcast Dub{% if self.title() %} - {% endif %}{% block title %}{% endblock %}</title>
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg?v={{ V }}">
 <link rel="stylesheet" href="/static/style.css?v={{ V }}">
 <script src="/static/htmx.min.js" defer></script>
 <script src="/static/app.js?v={{ V }}" defer></script>
 </head>
 <body>
 <header>
-  <a href="/" class="brand" {{ NAV }}><span>{{ icon("mic") }}</span>Podcast Dub</a>
+  <a href="/" class="brand" {{ NAV }}><img src="/static/logo.svg?v={{ V }}" alt="">Podcast Dub</a>
   <nav {{ NAV }}>
     <a href="/">{{ icon("new") }}新着<span class="badge" hx-get="/new-count" hx-trigger="new-changed from:body" hx-target="this" hx-select="unset" hx-swap="innerHTML">{{ new_count or "" }}</span></a>
     <a href="/channels">{{ icon("shows") }}番組</a>

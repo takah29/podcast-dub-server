@@ -237,3 +237,13 @@ def test_transcript(service, client, origin):
     path.write_text(json.dumps(doc))
     page = client.get(url).text
     assert "省略" in page and "data-at" not in page
+
+
+def test_tab_titles(client):
+    for path, name in (
+        ("/", "新着"),
+        ("/channels", "番組"),
+        ("/done", "変換済み"),
+        ("/queue", "キュー"),
+    ):
+        assert f"<title>Podcast Dub - {name}</title>" in client.get(path).text
