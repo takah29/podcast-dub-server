@@ -49,7 +49,10 @@ def build_feed(
         item = ET.SubElement(ch, "item")
         _add(item, "title", name if channel else f"[{e['channel_title']}] {name}")
         published = e["published_at"] or e["converted_at"]  # 元の回に日時が無いこともある
-        _add(item, "description", description)
+        # アプリの回の詳細から、対訳のページを開けるようにする
+        transcript = f"{base_url}/episodes/{e['id']}/transcript"
+        _add(item, "link", transcript)
+        _add(item, "description", f"対訳を読む: {transcript}\n\n{description}".strip())
         # 変えてはいけない。アプリが別の回とみなし、二重に取得する
         _add(item, "guid", f"{e['slug']}:{e['guid']}-ja", isPermaLink="false")
         _add(item, "pubDate", format_datetime(datetime.fromtimestamp(published, UTC), usegmt=True))

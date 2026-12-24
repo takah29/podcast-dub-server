@@ -54,7 +54,7 @@ def test_feed_uses_japanese(service, client, origin):
     for name, title in ((slug, "訳:"), ("all", "[Test & Talk] 訳:")):
         [item] = ET.fromstring(client.get(f"/feeds/{name}.xml").content).iter("item")
         assert item.findtext("title") == f"{title}Newest & greatest"
-        assert item.findtext("description").startswith("訳:")
+        assert "\n\n訳:" in item.findtext("description")
         assert item.findtext("description").endswith("原題: Newest & greatest")
         assert item.findtext("guid") == "test-talk:ep-3-ja"
 
