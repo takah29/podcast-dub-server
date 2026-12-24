@@ -15,11 +15,12 @@
 </section>
 <p><small>行を押すと、そこから日本語版を再生します。</small></p>
 <ol class="list transcript" data-play="/media/{{ e.slug }}/{{ e.id }}.m4a" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">
+{% set reasons = {"ad": "広告", "backchannel": "相づち", "filler": "つなぎ言葉"} %}
 {% for x in items %}
   {% set cut = x.skip or x.ja_start is none %}
   <li{% if cut %} class="cut"{% else %} data-at="{{ x.ja_start }}"{% endif %}>
     <div class="who">
-      {% if cut %}<small>省略</small>{% else %}<button type="button" class="quiet" aria-label="{{ x.ja_start | duration or "0:00" }} から再生">{{ x.ja_start | duration or "0:00" }}</button>{% endif %}
+      {% if cut %}<small>省略{% if x.reason in reasons %}({{ reasons[x.reason] }}){% endif %}</small>{% else %}<button type="button" class="quiet" aria-label="{{ x.ja_start | duration or "0:00" }} から再生">{{ x.ja_start | duration or "0:00" }}</button>{% endif %}
       <span class="tag c{{ speakers.index(x.speaker) % 6 }}">{{ x.speaker_name or x.speaker }}</span>
     </div>
     <p>{{ x.ja }}</p>

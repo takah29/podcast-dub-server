@@ -233,10 +233,10 @@ def test_transcript(service, client, origin):
     # 日本語版で省いた発話は、押せない行にする
     path = next(service.config.media_dir.glob("*/*.json"))
     doc = json.loads(path.read_text())
-    doc["items"][0] |= {"skip": True, "ja_start": None, "ja_end": None}
+    doc["items"][0] |= {"skip": True, "reason": "ad", "ja_start": None, "ja_end": None}
     path.write_text(json.dumps(doc))
     page = client.get(url).text
-    assert "省略" in page and "data-at" not in page
+    assert "省略(広告)" in page and "data-at" not in page
 
 
 def test_tab_titles(client):
