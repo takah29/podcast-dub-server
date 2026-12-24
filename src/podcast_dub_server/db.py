@@ -286,13 +286,10 @@ class Database:
         )
 
     def done_episodes(self, channel_id: int | None = None) -> list[sqlite3.Row]:
-        """変換済みの回。番組ごとなら公開日の、全番組なら変換した日時の新しい順。"""
-        if channel_id is None:
-            query = EPISODES + "WHERE e.state = 'done' ORDER BY e.converted_at DESC, e.id DESC"
-            return self.conn.execute(query).fetchall()
+        """変換済みの回。元の公開日時の新しい順。`channel_id` を渡せば、その番組だけ。"""
         return self.conn.execute(
-            EPISODES + "WHERE e.state = 'done' AND e.channel_id = ?"
-            " ORDER BY e.published_at DESC, e.id",
+            EPISODES + "WHERE e.state = 'done' AND (?1 IS NULL OR e.channel_id = ?1)"
+            " ORDER BY COALESCE(e.published_at, e.converted_at) DESC, e.id",
             (channel_id,),
         ).fetchall()
 

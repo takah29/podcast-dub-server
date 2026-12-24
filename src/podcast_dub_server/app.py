@@ -55,6 +55,10 @@ def _format_date(ts: int | None) -> str:
     return datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts else ""
 
 
+def _format_datetime(ts: int | None) -> str:
+    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else ""
+
+
 def _format_duration(seconds: float | None) -> str:
     if not seconds:
         return ""
@@ -142,6 +146,7 @@ templates.env.filters.update(
     qr=_qr,
     links=_links,
     date=_format_date,
+    datetime=_format_datetime,
     duration=_format_duration,
     size=_format_size,
     estimate=_format_estimate,
@@ -385,8 +390,10 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/done")
     async def show_done(request: Request, sort: str = "date"):
         episodes = with_usage(db().done_episodes())
-        if sort == "size":
-            episodes.sort(key=lambda e: e["usage"].total, reverse=True)
+        by_size = sort == "size"
+        episodes.sort(
+            key=lambda e: e["usage"].total if by_size else e["converted_at"], reverse=True
+        )
         return render(request, "done.html", episodes=episodes, sort=sort)
 
     @app.get("/episodes/{episode_id}/transcript")

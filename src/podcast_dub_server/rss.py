@@ -47,14 +47,8 @@ def build_feed(
         if e["title_ja"]:
             description = f"{e['description_ja'] or description}\n\n原題: {e['title']}".strip()
         item = ET.SubElement(ch, "item")
-        if channel:
-            # 元の番組と同じ並びにする
-            _add(item, "title", name)
-            published = e["published_at"] or e["converted_at"]
-        else:
-            # 古い回を変換しても一番上に出るようにする
-            _add(item, "title", f"[{e['channel_title']}] {name}")
-            published = e["converted_at"]
+        _add(item, "title", name if channel else f"[{e['channel_title']}] {name}")
+        published = e["published_at"] or e["converted_at"]  # 元の回に日時が無いこともある
         _add(item, "description", description)
         # 変えてはいけない。アプリが別の回とみなし、二重に取得する
         _add(item, "guid", f"{e['slug']}:{e['guid']}-ja", isPermaLink="false")

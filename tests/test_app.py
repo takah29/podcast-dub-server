@@ -3,7 +3,6 @@ import sqlite3
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from email.utils import parsedate_to_datetime
 
 import pytest
 from conftest import BASE_URL, Service
@@ -79,18 +78,20 @@ def test_feed_order_and_titles(service, client, origin):
     service.convert("ep-1")  # 古い回を後から変換する
 
     own, all_ = items(client, slug), items(client, "all")
-    # 番組ごとは元の公開日時の順、全番組は変換した日時の順
+    # どちらも、変換した順ではなく、元の公開日時の順
     assert [i.findtext("title") for i in own] == ["Newest & greatest", "Oldest"]
     assert own[1].findtext("pubDate") == "Mon, 01 Dec 2025 10:00:00 GMT"
     assert [i.findtext("title") for i in all_] == [
-        "[Test & Talk] Oldest",
         "[Test & Talk] Newest & greatest",
+        "[Test & Talk] Oldest",
     ]
-    newest, older = (parsedate_to_datetime(i.findtext("pubDate")) for i in all_)
-    assert newest > older
-    assert abs(datetime.now(newest.tzinfo) - newest).total_seconds() < 60
+    assert [i.findtext("pubDate") for i in all_] == [i.findtext("pubDate") for i in own]
+    # 画面の「変換済み」は、変換した順。変換した日時も出す
+    page = client.get("/done").text
+    assert page.index("Oldest") < page.index("Newest &amp; greatest")
+    assert page.count(f"変換 {datetime.now():%Y-%m-%d}") == 2
     # guid は変わらない
-    assert ET.tostring(all_[1].find("guid")) == before[0]
+    assert ET.tostring(all_[0].find("guid")) == before[0]
 
 
 def test_control_characters_do_not_break_feed(service, client, origin, config):

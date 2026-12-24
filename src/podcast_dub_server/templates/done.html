@@ -4,7 +4,7 @@
 <h1>変換済み</h1>
 {% with label = "全番組のフィード", url = base_url ~ "/feeds/all.xml" %}{% include "_feed_url.html" %}{% endwith %}
 <div class="tabs" {{ FILTER }}>
-  <a href="/done"{% if sort != "size" %} aria-current="true"{% endif %}>新しい順</a>
+  <a href="/done"{% if sort != "size" %} aria-current="true"{% endif %}>変換した順</a>
   <a href="/done?sort=size"{% if sort == "size" %} aria-current="true"{% endif %}>容量の大きい順</a>
 </div>
 <ul class="list plain">
