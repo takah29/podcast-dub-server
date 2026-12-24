@@ -68,9 +68,8 @@ def test_add_convert_and_deliver(service, client, origin, config):
         assert item.findtext(f"{ITUNES}duration") == "30"
         assert item.find("guid").attrib == {"isPermaLink": "false"}
         assert item.findtext("guid") == "test-talk:ep-3-ja"
-        link = item.findtext("link")
-        assert link in item.findtext("description")
-        assert client.get(link.removeprefix(BASE_URL)).status_code == 200
+        assert item.findtext("link") == f"{BASE_URL}/episodes/{e['id']}/transcript"
+        assert client.get(f"/episodes/{e['id']}/transcript").status_code == 200
 
 
 def test_feed_order_and_titles(service, client, origin):
@@ -103,7 +102,7 @@ def test_control_characters_do_not_break_feed(service, client, origin, config):
     with sqlite3.connect(config.data_dir / "app.db") as con:
         con.execute("UPDATE episodes SET title = ?, description = ?", ("a\x08 & <b>", "x\x00y"))
     assert items(client, slug)[0].findtext("title") == "a & <b>"
-    assert items(client, slug)[0].findtext("description").endswith("\n\nxy")
+    assert items(client, slug)[0].findtext("description") == "xy"
 
 
 def set_image(config, url):
