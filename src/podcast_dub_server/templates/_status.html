@@ -1,3 +1,4 @@
+{# スマホでは、キューのページのほかで .stop と .waiting を隠す(style.css) #}
 {% if stopping %}
 <span>停止しています…</span>
 {% elif current %}
@@ -6,15 +7,15 @@
 <span class="stage">{{ current.error or current | stage or "音声を取得中" }}</span>
 {# 数字は app.js が毎秒入れる。ここに書くと、表示が2秒ごとに差し替わってしまう #}
 <span class="elapsed" data-since="{{ began | int }}"></span>
-<button hx-post="/queue/stop" hx-swap="none">停止</button>
+<button class="stop" hx-post="/queue/stop" hx-swap="none">停止</button>
 {% if last %}
 <span>この回が終わったら止めます</span>
 <button class="quiet" hx-post="/queue/continue" hx-swap="none">取り消す</button>
 {% elif queued %}
-<button hx-post="/queue/finish" hx-swap="none">この回で止める</button>
+<button class="stop" hx-post="/queue/finish" hx-swap="none">この回で止める</button>
 {% endif %}
 {% if not last and not current.error and current.stage %}
-<small>いま止めると、{{ "続きから再開できます" if current.stage == "tts" else "この工程は最初からになります" }}</small>
+<small class="stop">いま止めると、{{ "続きから再開できます" if current.stage == "tts" else "この工程は最初からになります" }}</small>
 {% endif %}
 {% elif running %}
 <span>変換を始めています…</span>
