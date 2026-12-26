@@ -239,6 +239,25 @@ def test_transcript(service, client, origin):
     assert "省略(広告)" in page and "data-at" not in page
 
 
+def test_outline(service, client, origin):
+    service.add(origin.feed_url)
+    url = f"/episodes/{service.episode('ep-3')['id']}/transcript"
+    service.convert("ep-3")
+    page = client.get(url).text
+    assert '<a href="#u1">あいさつの話。</a>' in page and '<li id="u1"' in page
+    assert "はじめのあいさつ" in page and "すべて表示" not in page
+    path = next(service.config.media_dir.glob("*/*.json"))
+    doc = json.loads(path.read_text())
+    doc["chapters"] *= 11  # 10 個を超えたら、残りはボタンで出す
+    path.write_text(json.dumps(doc))
+    assert "すべて表示(11件)" in client.get(url).text
+    # この機能より前に変換した回には、要点も目次も無い
+    del doc["points"], doc["chapters"]
+    path.write_text(json.dumps(doc))
+    page = client.get(url).text
+    assert "Hello." in page and "要点" not in page and "目次" not in page
+
+
 def test_tab_titles(client):
     for path, name in (
         ("/", "新着"),

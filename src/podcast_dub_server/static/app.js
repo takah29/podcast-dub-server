@@ -176,10 +176,18 @@ function play({ play: src, title, episode, image, at }) {
 // ---- 対訳。行を押すとそこから再生し、再生中の行に印を付ける ----
 
 document.addEventListener("click", (e) => {
-  const line = e.target.closest(".transcript [data-at]");
+  const line = e.target.closest(".transcript [data-at], .chapter");
   // 文字を選択しているときは、再生しない
   if (!line || (!e.target.closest("button") && String(getSelection()))) return;
-  play({ ...line.parentElement.dataset, at: line.dataset.at });
+  play({ ...document.querySelector(".transcript").dataset, at: line.dataset.at });
+});
+
+// 目次は、先頭の 10 個だけを出しておく
+document.addEventListener("click", (e) => {
+  const more = e.target.closest(".more");
+  if (!more) return;
+  const all = more.parentElement.classList.toggle("all");
+  more.textContent = all ? more.dataset.less : more.dataset.all;
 });
 
 function markLine() {

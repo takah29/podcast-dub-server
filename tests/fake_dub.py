@@ -27,7 +27,7 @@ import sys
 import time
 from pathlib import Path
 
-from dub_core.schemas import Manifest, Meta, Texts, Transcript, TranscriptItem
+from dub_core.schemas import Chapter, Manifest, Meta, Point, Texts, Transcript, TranscriptItem
 
 STAGES = ("prepare", "asr", "diarize", "refs", "translate", "tts", "assemble")
 JA_MP3 = Path(__file__).parent / "data" / "ja.mp3"
@@ -158,9 +158,14 @@ def main() -> int:
         en="Hello.",
         ja="こんにちは。",
     )
-    Transcript(engine_version="fake", title=meta.title, duration=JA_DURATION, items=[item]).save(
-        a.workdir / "transcript.json"
-    )
+    Transcript(
+        engine_version="fake",
+        title=meta.title,
+        duration=JA_DURATION,
+        items=[item],
+        points=[Point(text="あいさつの話。", ids=["u1"])],
+        chapters=[Chapter(id="u1", title="はじめのあいさつ")],
+    ).save(a.workdir / "transcript.json")
     (a.workdir / "ja.srt").write_text(
         "1\n00:00:00,000 --> 00:00:30,000\nこんにちは。\n", encoding="utf-8"
     )

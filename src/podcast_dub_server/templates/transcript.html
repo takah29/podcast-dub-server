@@ -13,12 +13,29 @@
     </div>
   </div>
 </section>
+{% if doc.points %}
+<section class="card outline">
+  <h2>要点 <small>AIによる要約です。間違いが混ざることがあります。押すと根拠の発言へ移ります</small></h2>
+  <ul>{% for p in doc.points %}<li><a href="#{{ p.ids[0] }}">{{ p.text }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if chapters %}
+<section class="card outline">
+  <h2>目次 <small>押すと、そこから再生します</small></h2>
+  <ol>
+  {% for start, title in chapters %}
+    <li><button type="button" class="chapter" data-at="{{ start }}"><time>{{ start | duration or "0:00" }}</time><span>{{ title }}</span></button></li>
+  {% endfor %}
+  </ol>
+  {% if chapters | length > 10 %}<button type="button" class="more" data-all="すべて表示({{ chapters | length }}件)" data-less="一部だけ表示">すべて表示({{ chapters | length }}件)</button>{% endif %}
+</section>
+{% endif %}
 <p><small>行を押すと、そこから日本語版を再生します。</small></p>
 <ol class="list transcript" data-play="/media/{{ e.slug }}/{{ e.id }}.m4a" data-title="{{ e | shown_title }}(日本語版)" data-image="{{ image }}" data-episode="{{ e.id }}">
 {% set reasons = {"ad": "広告", "backchannel": "相づち", "filler": "つなぎ言葉"} %}
-{% for x in items %}
+{% for x in doc.items %}
   {% set cut = x.skip or x.ja_start is none %}
-  <li{% if cut %} class="cut"{% else %} data-at="{{ x.ja_start }}"{% endif %}>
+  <li id="{{ x.id }}"{% if cut %} class="cut"{% else %} data-at="{{ x.ja_start }}"{% endif %}>
     <div class="who">
       {% if cut %}<small>省略{% if x.reason in reasons %}({{ reasons[x.reason] }}){% endif %}</small>{% else %}<button type="button" class="quiet" aria-label="{{ x.ja_start | duration or "0:00" }} から再生">{{ x.ja_start | duration or "0:00" }}</button>{% endif %}
       <span class="tag c{{ speakers.index(x.speaker) % 6 }}">{{ x.speaker_name or x.speaker }}</span>

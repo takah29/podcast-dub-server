@@ -407,7 +407,12 @@ def create_app(config: Config) -> FastAPI:
         except (OSError, ValueError) as error:
             raise HTTPException(404, "この回の対訳はありません") from error
         speakers = list(dict.fromkeys(x.speaker for x in doc.items))
-        return render(request, "transcript.html", e=e, items=doc.items, speakers=speakers)
+        # 音声の無い発話から始まる項目は、押しても再生できないので出さない
+        starts = {x.id: x.ja_start for x in doc.items if x.ja_start is not None and not x.skip}
+        chapters = [(starts[c.id], c.title) for c in doc.chapters if c.id in starts]
+        return render(
+            request, "transcript.html", e=e, doc=doc, speakers=speakers, chapters=chapters
+        )
 
     @app.get("/queue")
     async def show_queue(request: Request):
