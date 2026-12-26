@@ -30,7 +30,7 @@ testpaths = ["tests"]
 line-length = 100
 
 [tool.uv.sources]
-dub-core = { git = "https://github.com/takah29/podcast-dub-engine", subdirectory = "packages/dub-core", rev = "7075119426ebde542e7efa773a7c22502056f079" }
+dub-core = { git = "https://github.com/takah29/podcast-dub-engine", subdirectory = "packages/dub-core", rev = "09e31203e06ed28f681aa97b133dbe065949d669" }
 
 [dependency-groups]
 dev = [
