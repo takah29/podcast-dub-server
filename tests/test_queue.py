@@ -7,6 +7,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import time
 
 import httpx
@@ -16,7 +17,7 @@ from conftest import TESTS, Service, wait_for
 from dub_core.schemas import Meta
 from fastapi.testclient import TestClient
 
-from podcast_dub_server import engine
+from podcast_dub_server import converter, engine
 from podcast_dub_server.app import create_app
 
 
@@ -471,9 +472,40 @@ def test_crash_while_finishing(server, origin, crash_at):
     assert s.feed_guids() == s.feed_guids(slug) == [f"{slug}:ep-3-ja"]
     e = s.episode("ep-3")
     media = s.config.media_dir / slug
-    assert {p.name for p in media.iterdir()} == {f"{e['id']}{x}" for x in (".json", ".m4a", ".srt")}
+    assert {p.name for p in media.iterdir()} == {
+        f"{e['id']}{x}" for x in (".json", ".m4a", ".srt", ".records.tar.gz")
+    }
     assert (media / f"{e['id']}.m4a").stat().st_size == e["ja_bytes"]
     wait_for(lambda: s.work("ep-3").exists(), lambda x: not x)
+
+
+def test_records_are_kept_after_conversion(service, origin):
+    service.add(origin.feed_url)
+    service.enqueue("ep-3")
+    work = service.work("ep-3")
+    (work / "logs").mkdir(parents=True)
+    (work / "logs" / "tts.log").write_text("読み上げのログ")
+    (work / "logs" / "llama-server.log").write_text("大きいログ")
+    (work / "qc.json").write_text("{}")
+    service.start()
+    service.wait("ep-3", "done")
+    wait_for(work.exists, lambda x: not x)
+    path = next(service.config.media_dir.glob("*/*.records.tar.gz"))
+    with tarfile.open(path) as tar:
+        names = set(tar.getnames())
+        assert tar.extractfile("logs/tts.log").read().decode() == "読み上げのログ"
+    assert {"meta.json", "manifest.json", "transcript.json", "qc.json", "dub.stdout.log"} <= names
+    assert not {n for n in names if "llama" in n or n.endswith((".mp3", ".m4a"))}
+
+
+def test_conversion_succeeds_without_records(service, origin, monkeypatch):
+    def full(*_):
+        raise OSError("空きがありません")
+
+    monkeypatch.setattr(converter, "_save_records", full)
+    service.add(origin.feed_url)
+    service.convert("ep-3")
+    assert service.state("ep-3") == "done"
 
 
 def test_estimate_from_recent_conversions(service, client, origin):

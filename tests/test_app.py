@@ -50,7 +50,7 @@ def test_add_convert_and_deliver(service, client, origin, config):
 
     media = config.media_dir / slug
     assert sorted(p.name for p in media.iterdir()) == [
-        f"{e['id']}{x}" for x in (".json", ".m4a", ".srt")
+        f"{e['id']}{x}" for x in (".json", ".m4a", ".records.tar.gz", ".srt")
     ]
     assert not config.work_dir(e["id"]).exists()
     assert config.show_dir(slug).is_dir()

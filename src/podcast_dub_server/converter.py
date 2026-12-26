@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sqlite3
+import tarfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -25,6 +26,7 @@ log = logging.getLogger(__name__)
 
 AUDIO_SUFFIXES = {".mp3", ".m4a", ".mp4", ".aac", ".ogg", ".opus", ".wav", ".flac"}
 OUTPUTS = {"transcript.json": ".json", "ja.srt": ".srt", "ja.m4a": ".m4a"}
+RECORDS = ".records.tar.gz"  # 変換の途中のテキスト。あとから原因を調べるために残す
 PART = ".part"  # 書きかけのファイル。起動時に消す
 KEEP = ".keep"  # keep_workdir で残した印。無ければ、変換済みの回の作業ディレクトリは消し残し
 
@@ -64,6 +66,18 @@ def replace_durably(tmp: Path, dst: Path) -> None:
     _fsync(tmp)
     os.replace(tmp, dst)
     _fsync(dst.parent)
+
+
+def _save_records(work: Path, dst: Path) -> None:
+    """変換の途中のテキスト(聞き取り、訳、読み上げの検査、ログ)を、1つに圧縮して残す。"""
+    files = [p for p in work.iterdir() if p.suffix in (".json", ".log", ".txt")]
+    # llama-server のログは大きく、調べる役に立たない
+    files += [p for p in work.glob("logs/*.log") if not p.name.startswith("llama-server")]
+    tmp = dst.with_name(dst.name + PART)
+    with tarfile.open(tmp, "w:gz") as tar:
+        for p in sorted(files):
+            tar.add(p, p.relative_to(work))
+    replace_durably(tmp, dst)
 
 
 class Converter:
@@ -309,6 +323,10 @@ class Converter:
                 replace_durably(tmp, path)
         except (OSError, ValueError) as e:
             raise ConvertError(f"変換の出力を取り込めません: {e}") from e
+        try:
+            _save_records(work, dst / f"{episode['id']}{RECORDS}")
+        except OSError as e:  # 記録が無くても聞けるので、失敗にはしない
+            log.warning("変換の記録を残せません: %s", e)
         size = (dst / f"{episode['id']}.m4a").stat().st_size
         if self.config.keep_workdir:
             (work / KEEP).touch()
