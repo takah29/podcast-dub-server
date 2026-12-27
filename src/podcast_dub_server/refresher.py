@@ -21,13 +21,15 @@ CONCURRENCY = 4
 
 
 class Refresher:
+    """番組のフィードを、決めた間隔で取得する。"""
+
     def __init__(self, config: Config, db: Database, http: httpx.AsyncClient):
         self.interval = config.refresh_interval_min * 60
         self.db = db
         self.http = http
         self._limit = asyncio.Semaphore(CONCURRENCY)
-        # 番組の id から (続けて失敗した回数, 次に試す時刻)。起動し直したらすぐ試したいので、
-        # DB には持たない
+        # 番組の id から (続けて失敗した回数, 次に試す時刻)。起動し直したらすぐ試すよう、DB には
+        # 持たない
         self._failures: dict[int, tuple[int, float]] = {}
         self.finished = self.total = 0  # いま取得している番組の、済んだ数と全体の数
         self._all: asyncio.Task | None = None
@@ -49,11 +51,7 @@ class Refresher:
             self.finished = self.total = 0
 
     async def run(self) -> None:
-        """時期が来た番組を取得し続ける。
-
-        「前回から何分」ではなく時刻で決めるので、起動の直後にも、スリープから戻った後にも、
-        止まっていた間の新着を拾える。
-        """
+        """時期が来た番組を取得し続ける。"""
         while True:
             try:
                 if not self.running and (due := self._due()):
@@ -63,6 +61,7 @@ class Refresher:
             await asyncio.sleep(TICK)
 
     def _due(self) -> list[sqlite3.Row]:
+        """取得の時期が来た番組。時刻で決めるので、止まっていた間の分も、起動の直後に取得する。"""
         now = time.time()
         return [
             c

@@ -1,4 +1,4 @@
-// 今いるページの印、メニュー、確認ダイアログ、断られた操作の理由の表示、言語の切り替え、URL のコピー、プレーヤー(続きから再生)
+// 画面の動きのうち、HTMX だけではできないもの
 const dialog = document.getElementById("dialog");
 
 document.addEventListener("htmx:afterSwap", (e) => {

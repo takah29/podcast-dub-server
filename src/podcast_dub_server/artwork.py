@@ -1,7 +1,6 @@
-"""フィードに載せる、回ごとの小さい画像を作る。
+"""フィードに載せる、回ごとの小さい画像。
 
-元の画像は 3000×3000 と大きいものがあり、Podcast Addict で、一度出た画像が番組のアイコンに
-戻ってしまう回があった。小さい JPEG にそろえ、LAN の中から配って、取得の失敗を減らす。
+元の画像は 3000×3000 のものもあり、アプリが取得に失敗しやすいので、小さい JPEG にして配る。
 """
 
 from __future__ import annotations
@@ -14,13 +13,15 @@ from pathlib import Path
 
 import httpx
 
-SIZE = 600
-MAX_BYTES = 20 << 20
-TIMEOUT = 20
+from .files import part_of
+
+SIZE = 600  # 幅と高さの上限(px)
+MAX_BYTES = 20 << 20  # 元の画像の上限
+TIMEOUT = 20  # 取得と変換にかける秒数の上限
 
 
 class ArtworkError(Exception):
-    pass
+    """画像を用意できない理由。"""
 
 
 def version(url: str) -> str:
@@ -29,16 +30,18 @@ def version(url: str) -> str:
 
 
 def feed_url(base_url: str, episode: sqlite3.Row) -> str:
+    """フィードに書く、画像の URL。"""
     return f"{base_url}/artwork/{episode['id']}-{version(episode['image_url'])}.jpg"
 
 
 def cache_path(media_dir: Path, episode: sqlite3.Row) -> Path:
-    """音声と同じ名前で始め、回を削除したときに一緒に消えるようにする。"""
+    """画像の置き場所。音声と同じ名前で始め、回を削除したときに一緒に消えるようにする。"""
     name = f"{episode['id']}.{version(episode['image_url'])}.jpg"
     return media_dir / episode["slug"] / name
 
 
 async def _download(http: httpx.AsyncClient, url: str) -> bytes:
+    """元の画像を取得する。"""
     data = bytearray()
     try:
         async with http.stream("GET", url) as r:
@@ -53,6 +56,7 @@ async def _download(http: httpx.AsyncClient, url: str) -> bytes:
 
 
 async def _shrink(data: bytes) -> bytes:
+    """SIZE に収まる JPEG にする。"""
     fit = f"scale={SIZE}:{SIZE}:force_original_aspect_ratio=decrease"
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0", "-frames:v", "1", "-vf", fit]
     cmd += ["-pix_fmt", "yuvj420p", "-c:v", "mjpeg", "-q:v", "3", "-f", "image2pipe", "pipe:1"]
@@ -73,6 +77,7 @@ async def _shrink(data: bytes) -> bytes:
 
 
 async def make(http: httpx.AsyncClient, url: str) -> bytes:
+    """元の画像を取得し、小さい JPEG にする。"""
     try:
         async with asyncio.timeout(TIMEOUT):
             return await _shrink(await _download(http, url))
@@ -81,6 +86,5 @@ async def make(http: httpx.AsyncClient, url: str) -> bytes:
 
 
 def save(path: Path, image: bytes) -> None:
-    tmp = path.with_name(path.name + ".part")
-    tmp.write_bytes(image)
-    os.replace(tmp, path)
+    part_of(path).write_bytes(image)
+    os.replace(part_of(path), path)

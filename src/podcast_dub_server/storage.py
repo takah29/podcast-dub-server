@@ -1,7 +1,4 @@
-"""変換済み(media)と途中データ(work)の容量と削除。
-
-容量は DB に持たず、そのつど実際のファイルサイズを合計する。実体とずれないようにするため。
-"""
+"""変換済み(media)と途中データ(work)の、容量の集計と削除。"""
 
 from __future__ import annotations
 
@@ -23,6 +20,8 @@ class ConvertingError(Exception):
 
 @dataclass(frozen=True)
 class Usage:
+    """使っている容量(バイト)。"""
+
     media: int = 0
     work: int = 0
 
@@ -60,6 +59,8 @@ def _remove(path: Path) -> None:
 
 
 class Storage:
+    """容量は DB に持たず、実体とずれないよう、そのつどファイルから数える。"""
+
     def __init__(self, config: Config, db: Database):
         self.config = config
         self.db = db
@@ -70,6 +71,7 @@ class Storage:
         return list((self.config.media_dir / slug).glob(f"{episode_id}.*"))
 
     def episode_usage(self, episode: sqlite3.Row) -> Usage:
+        """回が使っている容量。"""
         files = self._media_files(episode["slug"], episode["id"])
         return Usage(sum(map(_size, files)), _size(self.config.work_dir(episode["id"])))
 

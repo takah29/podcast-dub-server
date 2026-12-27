@@ -15,6 +15,8 @@ class SearchError(Exception):
 
 @dataclass(frozen=True)
 class Found:
+    """見つかった番組。"""
+
     title: str
     author: str
     feed_url: str
@@ -27,6 +29,7 @@ def _is_http(url: object) -> bool:
 
 
 async def search(http: httpx.AsyncClient, term: str) -> list[Found]:
+    """番組名で探す。追加できる番組だけを返す。"""
     try:
         r = await http.get(URL, params={"media": "podcast", "term": term, "limit": 25})
         r.raise_for_status()

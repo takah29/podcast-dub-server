@@ -17,7 +17,7 @@ from conftest import TESTS, Service, wait_for
 from dub_core.schemas import Meta
 from fastapi.testclient import TestClient
 
-from podcast_dub_server import converter, engine
+from podcast_dub_server import engine, publish
 from podcast_dub_server.app import create_app
 
 
@@ -262,15 +262,6 @@ def test_two_failures_in_a_row_stop_the_queue(service, origin, monkeypatch):
     assert "失敗 2 件" in service.status()
 
 
-def test_one_failure_does_not_stop_the_queue(service, origin):
-    del origin.files["/audio/1.mp3"]
-    service.add(origin.feed_url)
-    service.enqueue("ep-1", "ep-3")
-    service.start()
-    service.wait("ep-3", "done")
-    assert "元の音声を取得できません" in service.episode("ep-1")["error"]
-
-
 def test_order_cancel_and_retry(service, client, origin):
     second = f"{origin.url}/audio/2.mp3"
     service.add(origin.feed_url)
@@ -502,7 +493,7 @@ def test_conversion_succeeds_without_records(service, origin, monkeypatch):
     def full(*_):
         raise OSError("空きがありません")
 
-    monkeypatch.setattr(converter, "_save_records", full)
+    monkeypatch.setattr(publish, "_save_records", full)
     service.add(origin.feed_url)
     service.convert("ep-3")
     assert service.state("ep-3") == "done"

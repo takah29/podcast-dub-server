@@ -1,0 +1,113 @@
+"""変換済みのページ、対訳、回ごとの操作と削除。"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from dub_core.schemas import Transcript
+from fastapi import APIRouter, Form, HTTPException, Request, Response
+
+from ..templating import ja_state, shown_title
+from .common import Context, Episode, changed, confirm, episode_changed, page, part, with_usage
+
+router = APIRouter()
+
+
+@router.get("/done")
+async def show_done(request: Request, s: Context, sort: str = "date"):
+    episodes = with_usage(s, s.db.done_episodes())
+    by_size = sort == "size"
+    episodes.sort(key=lambda e: e["usage"].total if by_size else e["converted_at"], reverse=True)
+    return page(request, s, "done.html", episodes=episodes, sort=sort)
+
+
+@router.get("/episodes/{episode_id}/transcript")
+async def show_transcript(request: Request, s: Context, e: Episode):
+    """英語と日本語の対訳。変換の完了時に保存したものを使う。"""
+    try:
+        doc = Transcript.load(s.config.media_dir / e["slug"] / f"{e['id']}.json")
+    except (OSError, ValueError) as error:
+        raise HTTPException(404, "この回の対訳はありません") from error
+    speakers = list(dict.fromkeys(x.speaker for x in doc.items))
+    # 音声の無い発話から始まる項目は、押しても再生できないので出さない
+    starts = {x.id: x.ja_start for x in doc.items if x.ja_start is not None and not x.skip}
+    chapters = [(starts[c.id], c.title) for c in doc.chapters if c.id in starts]
+    return page(request, s, "transcript.html", e=e, doc=doc, speakers=speakers, chapters=chapters)
+
+
+@router.get("/episodes/{episode_id}")
+async def episode_state(request: Request, s: Context, episode: Episode):
+    return part(request, "_episode.html", e=with_usage(s, [episode])[0])
+
+
+@router.get("/episodes/{episode_id}/info")
+async def episode_info(request: Request, episode: Episode, state: str = ""):
+    """タイトルと説明。訳の状態が変わっていなければ、開いた説明を閉じないよう何も返さない。"""
+    if ja_state(episode) == state:
+        return Response(status_code=204)
+    return part(request, "_info.html", e=episode)
+
+
+@router.post("/episodes/{episode_id}/translate")
+async def translate(s: Context, episode: Episode):
+    s.db.want_ja([episode["id"]], retry=True)
+    return changed("titles-changed")
+
+
+@router.post("/convert")
+async def convert_many(s: Context, ids: Annotated[list[int], Form()]):
+    """チェックを付けた回を、まとめて変換に入れる。"""
+    for i in ids:
+        s.db.enqueue(i)
+    return changed(*(f"episode-{i}" for i in ids))
+
+
+@router.post("/episodes/{episode_id}/convert")
+async def convert(s: Context, episode: Episode):
+    s.db.enqueue(episode["id"])
+    return episode_changed(episode)
+
+
+@router.post("/episodes/{episode_id}/cancel")
+async def cancel(s: Context, episode: Episode):
+    s.db.cancel(episode["id"])
+    return episode_changed(episode)
+
+
+@router.post("/episodes/{episode_id}/top")
+async def move_to_head(s: Context, episode: Episode):
+    s.db.move_to_head(episode["id"])
+    return episode_changed(episode)
+
+
+@router.post("/episodes/{episode_id}/seen")
+async def mark_seen(s: Context, episode: Episode):
+    s.db.mark_seen(episode["id"])
+    return episode_changed(episode)
+
+
+@router.get("/episodes/{episode_id}/delete-ja")
+async def confirm_delete_ja(request: Request, s: Context, episode: Episode):
+    s.storage.check_episode(episode)
+    note = f"「{shown_title(episode)}」は一覧に残り、未変換に戻ります。フィードからは消えます。"
+    return confirm(request, "日本語版を削除", note, 1, s.storage.episode_usage(episode).total)
+
+
+@router.post("/episodes/{episode_id}/delete-ja")
+async def delete_ja(s: Context, episode: Episode):
+    s.storage.delete_ja(episode)
+    return episode_changed(episode)
+
+
+@router.get("/episodes/{episode_id}/delete-work")
+async def confirm_delete_work(request: Request, s: Context, episode: Episode):
+    s.storage.check_episode(episode)
+    note = f"「{shown_title(episode)}」を次に変換するときは、最初からになります。"
+    return confirm(request, "途中データを削除", note, 1, s.storage.episode_usage(episode).work)
+
+
+@router.post("/episodes/{episode_id}/delete-work")
+async def delete_work(s: Context, episode: Episode):
+    s.storage.delete_work(episode)
+    # 待機中の回は状態も順番も変わらないので、/status では気づけない
+    return episode_changed(episode, "queue-changed")

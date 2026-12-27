@@ -4,12 +4,12 @@ import shutil
 
 import pytest
 
-from podcast_dub_server.app import _format_size
+from podcast_dub_server.templating import format_size
 
 
 def usage_of(client, slug: str):
     # DB の接続はイベントループのスレッドだけで使えるので、そちらで呼ぶ
-    return client.portal.call(client.app.state.storage.usage_by_channel)[slug]
+    return client.portal.call(client.app.state.services.storage.usage_by_channel)[slug]
 
 
 def size_of(path) -> int:
@@ -49,14 +49,6 @@ def converting(service, origin, monkeypatch):
 # ---- 容量 ----
 
 
-def test_format_size():
-    assert _format_size(0) == ""
-    assert _format_size(1) == "0.1 MB"
-    assert _format_size(12_340_000) == "12.3 MB"
-    assert _format_size(999_960_000) == "1.0 GB"
-    assert _format_size(1_500_000_000) == "1.5 GB"
-
-
 def test_usage_matches_files(mixed, client, config):
     media, work = size_of(config.media_dir), size_of(config.data_dir / "work")
     assert work > 4_000_000
@@ -64,11 +56,11 @@ def test_usage_matches_files(mixed, client, config):
     assert (usage.media, usage.work) == (media, work)
     for page in ("/channels", f"/channels/{mixed.slug}"):
         text = client.get(page).text
-        assert f"使用中 {_format_size(media + work)}" in text
-        assert f"変換済み {_format_size(media)}" in text
-        assert f"途中データ {_format_size(work)}" in text
-    assert client.get("/done").text.count(_format_size(media)) == 1
-    assert client.get("/queue").text.count(_format_size(size_of(mixed.work("ep-1")))) == 2
+        assert f"使用中 {format_size(media + work)}" in text
+        assert f"変換済み {format_size(media)}" in text
+        assert f"途中データ {format_size(work)}" in text
+    assert client.get("/done").text.count(format_size(media)) == 1
+    assert client.get("/queue").text.count(format_size(size_of(mixed.work("ep-1")))) == 2
 
     mixed.act("ep-1", "delete-work")
     assert usage_of(client, mixed.slug).work == size_of(config.data_dir / "work") < work
@@ -90,7 +82,7 @@ def test_delete_ja(mixed, client, config):
     e = mixed.episode("ep-3")
     media = config.media_dir / mixed.slug
     text = client.get(f"/episodes/{e['id']}/delete-ja").text
-    assert "対象 1 件" in text and _format_size(size_of(media)) in text
+    assert "対象 1 件" in text and format_size(size_of(media)) in text
     assert mixed.state("ep-3") == "done"  # 確認だけでは消えない
 
     assert mixed.act("ep-3", "delete-ja").status_code == 204
@@ -120,7 +112,7 @@ def test_delete_work(mixed):
 def test_delete_channel_media(mixed, client, config):
     total = size_of(config.media_dir) + size_of(config.data_dir / "work")
     text = client.get(f"/channels/{mixed.slug}/delete-media").text
-    assert "対象 3 件" in text and _format_size(total) in text
+    assert "対象 3 件" in text and format_size(total) in text
 
     voices = config.show_dir(mixed.slug) / "voices.yaml"
     voices.write_text("{}")
@@ -164,7 +156,7 @@ def test_delete_when_files_are_already_gone(mixed, client, config):
 
 def test_files_are_deleted_before_db(mixed, client, config, monkeypatch):
     """途中で落ちても、もう一度削除できる(画面から消せないファイルが残らない)。"""
-    db = client.app.state.db
+    db = client.app.state.services.db
 
     def fail(*_):
         raise RuntimeError("crash")

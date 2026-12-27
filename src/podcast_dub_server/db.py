@@ -1,7 +1,4 @@
-"""SQLite への読み書き。状態の移り変わりは、すべてここの関数を通す。
-
-接続は1本で、イベントループのスレッドからだけ使う。
-"""
+"""SQLite への読み書き。接続は1本で、イベントループのスレッドからだけ使う。"""
 
 from __future__ import annotations
 
@@ -88,11 +85,14 @@ TAIL = "(SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM episodes WHERE state = 'que
 
 
 def slugify(title: str) -> str:
+    """URL とディレクトリの名前に使う、英数字とハイフンだけの名前。"""
     ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", ascii_title.lower())[:60].strip("-")
 
 
 class Database:
+    """番組、回、変換の状態。状態の移り変わりは、すべてここの関数を通す。"""
+
     def __init__(self, path: Path):
         # 自動コミット。まとめて書くときだけ transaction() を使う
         self.conn = sqlite3.connect(path, isolation_level=None)
@@ -102,8 +102,10 @@ class Database:
         self.conn.executescript(SCHEMA)
         for table, columns in COLUMNS.items():
             existing = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
-            for name in columns.keys() - existing:
-                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {columns[name]}")
+            for name, kind in columns.items():
+                if name in existing:
+                    continue
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
                 if name == "page_url":
                     # 変更なし(304)で済まさずに取り直し、今ある回にも入れる
                     self.conn.execute("UPDATE channels SET etag = NULL, last_modified = NULL")
@@ -115,6 +117,7 @@ class Database:
 
     @contextlib.contextmanager
     def transaction(self):
+        """まとめて書く。途中で失敗したら、すべて取り消す。"""
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             yield
@@ -150,10 +153,10 @@ class Database:
     def add_channel(self, feed_url: str, feed: ParsedFeed) -> str:
         """番組と、いまある回をすべて加える。slug を返す。"""
         with self.transaction():
-            channel_id = self.conn.execute(
-                "INSERT INTO channels (slug, feed_url, title) VALUES (?, ?, ?)",
+            [channel_id] = self.conn.execute(
+                "INSERT INTO channels (slug, feed_url, title) VALUES (?, ?, ?) RETURNING id",
                 (f"?{feed_url}", feed_url, feed.title),  # slug は id が決まってから付ける
-            ).lastrowid
+            ).fetchone()
             slug = slugify(feed.title)
             # all は全番組のフィード(/feeds/all.xml)に使う
             if not slug or slug == "all" or self.channel(slug):
@@ -178,6 +181,7 @@ class Database:
         self.conn.execute("UPDATE channels SET refresh_error = ? WHERE id = ?", (error, channel_id))
 
     def _store(self, channel_id: int, feed: ParsedFeed, is_new: bool) -> None:
+        """取得した番組と回を書き込む。フィードから消えた回には触らない。"""
         self.conn.execute(
             """UPDATE channels SET title = ?1, description = ?2,
                  description_ja = CASE WHEN description = ?2 THEN description_ja END,
@@ -193,7 +197,6 @@ class Database:
                 channel_id,
             ),
         )
-        # フィードから消えた回には触らない(DB に残す)
         self.conn.executemany(
             """INSERT INTO episodes (channel_id, guid, title, description, published_at, duration,
                                      audio_url, image_url, transcript_url, is_new,
@@ -253,18 +256,15 @@ class Database:
         after: int | None = None,
         q: str = "",
     ) -> list[sqlite3.Row]:
-        """公開日の新しい順。show は SHOW の名前、after はこの id の回の次から。
-
-        q は、タイトルと説明(原文と訳)に含まれる語。空白で区切ると、すべてを含む回に絞る。
-
-        件数ではなく回で区切るので、読み進める間に新着や状態が変わっても、抜けや重なりが出ない。
-        """
+        """公開日の新しい順。show は SHOW の名前、after はこの id の回の次から。"""
+        # q は空白区切りの語。タイトルと説明(原文と訳)に、すべてを含む回に絞る
         words = [re.sub(r"([\\%_])", r"\\\1", w) for w in q.split()]
         columns = ("title", "title_ja", "description", "description_ja")
         text = "(" + " || char(10) || ".join(f"COALESCE(e.{c}, '')" for c in columns) + ")"
         match = "".join(
             f" AND {text} LIKE '%' || ?{n} || '%' ESCAPE '\\'" for n in range(4, 4 + len(words))
         )
+        # 件数ではなく回で区切る。読み進める間に回が増えても、抜けや重なりが出ない
         return self.conn.execute(
             EPISODES
             + f"""WHERE (?1 IS NULL OR e.channel_id = ?1) AND {SHOW[show]}{match}
@@ -273,17 +273,6 @@ class Database:
                 ORDER BY COALESCE(e.published_at, 0) DESC, e.id LIMIT ?3""",
             (channel_id, after, limit, *words),
         ).fetchall()
-
-    # ---- 新着の印 ----
-
-    def count_new(self) -> int:
-        return self.conn.execute("SELECT COUNT(*) FROM episodes WHERE is_new").fetchone()[0]
-
-    def mark_seen(self, episode_id: int | None = None) -> None:
-        """1つの回か、すべての回を確認済みにする。"""
-        self.conn.execute(
-            "UPDATE episodes SET is_new = 0 WHERE is_new AND (?1 IS NULL OR id = ?1)", (episode_id,)
-        )
 
     def done_episodes(self, channel_id: int | None = None) -> list[sqlite3.Row]:
         """変換済みの回。元の公開日時の新しい順。`channel_id` を渡せば、その番組だけ。"""
@@ -300,6 +289,17 @@ class Database:
                WHERE state IN ('queued', 'converting', 'failed') ORDER BY id"""
         ).fetchall()
         return repr([tuple(r) for r in rows])
+
+    # ---- 新着の印 ----
+
+    def count_new(self) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM episodes WHERE is_new").fetchone()[0]
+
+    def mark_seen(self, episode_id: int | None = None) -> None:
+        """1つの回か、すべての回を確認済みにする。"""
+        self.conn.execute(
+            "UPDATE episodes SET is_new = 0 WHERE is_new AND (?1 IS NULL OR id = ?1)", (episode_id,)
+        )
 
     # ---- タイトルと説明の翻訳 ----
 
@@ -325,6 +325,7 @@ class Database:
         ).fetchall()
 
     def set_channel_ja(self, channel: sqlite3.Row, description: str) -> None:
+        """訳している間に説明が変わっていたら、何もしない(もう一度訳される)。"""
         self.conn.execute(
             "UPDATE channels SET description_ja = ? WHERE id = ? AND description = ?",
             (description, channel["id"], channel["description"]),
@@ -363,6 +364,7 @@ class Database:
         return cur.rowcount == 1
 
     def move_to_head(self, episode_id: int) -> bool:
+        """キューの先頭に移す。"""
         cur = self.conn.execute(
             f"UPDATE episodes SET queue_pos = {HEAD} WHERE id = ? AND state = 'queued'",
             (episode_id,),
@@ -411,6 +413,7 @@ class Database:
         size: int,
         seconds: float | None = None,
     ) -> None:
+        """「変換済み」にする。"""
         self.conn.execute(
             """UPDATE episodes SET state = 'done', fallback = ?, converted_at = ?, ja_duration = ?,
                ja_bytes = ?, convert_seconds = ?, stage = NULL, progress = NULL, error = NULL
@@ -419,7 +422,7 @@ class Database:
         )
 
     def convert_ratios(self, count: int = 3) -> list[float]:
-        """最近の回の変換にかかった時間の、元の長さに対する倍率。"""
+        """最近の count 話の変換にかかった時間の、元の長さに対する倍率。"""
         rows = self.conn.execute(
             """SELECT convert_seconds / duration AS ratio FROM episodes
                WHERE state = 'done' AND convert_seconds > 0 AND duration > 0
@@ -429,6 +432,7 @@ class Database:
         return [r["ratio"] for r in rows]
 
     def fail(self, episode_id: int, error: str) -> None:
+        """「失敗」にして、理由を残す。"""
         self.conn.execute(
             "UPDATE episodes SET state = 'failed', error = ? WHERE id = ? AND state = 'converting'",
             (error, episode_id),

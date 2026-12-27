@@ -1,8 +1,6 @@
 """回のタイトルと説明、番組の説明を、エンジンの `dub translate-text`(PLaMo)で日本語にする。
 
-対象は、画面で見た回、新着、変換に入れた回。全部の回を訳すと、長く続く番組では GPU を長く使うため。
-モデルを何度も読み込まないよう、まとめて訳す。変換が始まるときは途中で止めて GPU を譲り、訳し終えた
-分は残す。変換する回は、変換の直前に先に訳す。
+対象は、画面で見た回、新着、変換に入れた回。全部を訳すと GPU を長く使うため。
 """
 
 from __future__ import annotations
@@ -25,6 +23,8 @@ BATCH = 20  # モデルを1回読み込むごとに訳す数
 
 
 class Translator:
+    """変換の合間に訳す。変換が始まるときは、途中で止めて GPU を譲る。"""
+
     def __init__(self, config: Config, db: Database, gpu: asyncio.Lock):
         self.config = config
         self.db = db
@@ -32,6 +32,7 @@ class Translator:
         self._job: asyncio.Task | None = None  # 裏で動いている翻訳
 
     async def run(self) -> None:
+        """訳すものが無いか調べ続ける。"""
         while True:
             await asyncio.sleep(POLL)
             try:
@@ -42,7 +43,7 @@ class Translator:
                 await asyncio.sleep(engine.BUSY_RETRY)  # 同じ失敗を毎秒くり返さない
 
     async def _translate_next(self) -> bool:
-        """訳すものが残っていそうなら True。"""
+        """まとめて1回訳す。訳すものが残っていそうなら True。"""
         # 待つ間に変換の側が訳すことがあるので、GPU が空いてから選ぶ
         async with self.gpu:
             rows = {f"c{c['id']}": c for c in self.db.untranslated_channels()}
@@ -53,7 +54,7 @@ class Translator:
             try:
                 code = await self._job
             except asyncio.CancelledError:
-                if asyncio.current_task().cancelling():
+                if (me := asyncio.current_task()) and me.cancelling():
                     raise  # サーバーの終了
                 return True  # give_way で止めた。残りは、GPU が空いてから訳す
             finally:
@@ -63,7 +64,7 @@ class Translator:
         return True
 
     def give_way(self) -> None:
-        """裏の翻訳を止めて、GPU を空けさせる。"""
+        """裏の翻訳を止めて、GPU を空けさせる。訳し終えた分は残る。"""
         if self._job and not self._job.cancelling():
             self._job.cancel()
 
@@ -72,7 +73,7 @@ class Translator:
         await self._translate({f"e{e['id']}": e})
 
     async def _translate(self, rows: dict[str, sqlite3.Row]) -> int:
-        """rows の鍵は、番組なら c、回なら e で始まる。"""
+        """訳して保存し、終了コードを返す。rows の鍵は、番組なら c、回なら e で始まる。"""
         left = dict(rows)
         with tempfile.TemporaryDirectory(prefix="podcast-dub-") as d:
             tmp = Path(d)
@@ -88,10 +89,9 @@ class Translator:
 
             items = [_to_item(key, row) for key, row in rows.items()]
             src.write_text(json.dumps({"items": items}, ensure_ascii=False), encoding="utf-8")
-            cmd = [*self.config.engine.command, "translate-text", str(src), str(dst)]
-            if self.config.engine.config:
-                cmd += ["--config", str(self.config.engine.config)]
-            code = await engine.run_dub(cmd, tmp, save_done)
+            code = await engine.run_dub(
+                self.config.engine, ["translate-text", src, dst], tmp, save_done
+            )
             save_done()
             if left and code != engine.BUSY:
                 log.warning("番組情報を訳せません: %s", engine.tail(tmp / "dub.stderr.log"))
@@ -100,6 +100,7 @@ class Translator:
         return code
 
     def _save(self, key: str, row: sqlite3.Row, ja: list[str] | None) -> None:
+        """訳を保存する。None は、訳せなかったこと。"""
         if key.startswith("c"):
             # 訳せなければ空にして、原文を見せる
             self.db.set_channel_ja(row, ja[0] if ja else "")
@@ -111,6 +112,7 @@ class Translator:
 
 
 def _to_item(key: str, row: sqlite3.Row) -> dict:
+    """エンジンに渡す1件。"""
     if key.startswith("c"):
         return {"id": key, "context": row["title"], "texts": [row["description"]]}
     texts = [row["title"], row["description"]]

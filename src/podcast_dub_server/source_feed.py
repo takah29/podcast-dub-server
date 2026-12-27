@@ -53,6 +53,8 @@ def clean_text(s: str) -> str:
 
 
 class _TextExtractor(HTMLParser):
+    """HTML から本文を取り出す。段落などの区切りは改行にする。"""
+
     BREAK = frozenset(
         ["p", "br", "div", "li", "ul", "ol", "tr", "h1", "h2", "h3", "h4", "h5", "h6"]
     )
@@ -79,6 +81,7 @@ class _TextExtractor(HTMLParser):
 
 
 def html_to_text(s: str) -> str:
+    """HTML を、空白と空行を整えた文にする。"""
     p = _TextExtractor()
     p.feed(s)
     p.close()
@@ -102,6 +105,7 @@ def _http_url(url: str | None) -> str | None:
 
 
 def _pick_transcript(tags: list[dict[str, str]]) -> str | None:
+    """エンジンが読める文字起こしのうち、最も優先する形式の URL。"""
     for mime, ext in TRANSCRIPT_TYPES:
         for t in tags:
             url = _http_url(t.get("url"))
@@ -114,11 +118,9 @@ def _pick_transcript(tags: list[dict[str, str]]) -> str | None:
 
 
 def _read_items(raw: bytes, count: int) -> list[tuple[str | None, str | None]]:
-    """各回の (content:encoded, 文字起こしの URL)。
-
-    feedparser は、複数ある `<podcast:transcript>` の最後の1つしか残さず、`content:encoded` と
-    `description` の区別も失うので、この2つだけ XML を直接読む。
-    """
+    """各回の (content:encoded, 文字起こしの URL)。"""
+    # feedparser は、複数ある <podcast:transcript> の最後の1つしか残さず、content:encoded と
+    # description の区別も失うので、この2つだけ XML を直接読む
     try:
         items = list(ET.fromstring(raw).iter("item"))
     except ET.ParseError:
@@ -135,6 +137,7 @@ def _read_items(raw: bytes, count: int) -> list[tuple[str | None, str | None]]:
 
 
 def parse_feed(raw: bytes) -> ParsedFeed:
+    """RSS を読む。音声の無い項目は載せない。"""
     d = feedparser.parse(raw)
     if not d.get("version"):
         raise FeedError("RSS フィードとして読めません。番組の RSS の URL か確かめてください")

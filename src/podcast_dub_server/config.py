@@ -15,6 +15,8 @@ def _venv_dub() -> list[str]:
 
 
 class Engine(BaseModel):
+    """エンジンの起動のしかた。"""
+
     model_config = ConfigDict(extra="forbid")
 
     command: list[str] = Field(default_factory=_venv_dub, min_length=1)
@@ -32,6 +34,8 @@ class Engine(BaseModel):
 
 
 class Config(BaseModel):
+    """サーバーの設定と、データの置き場所。"""
+
     model_config = ConfigDict(extra="forbid")
 
     base_url: str
@@ -64,4 +68,5 @@ class Config(BaseModel):
 
 
 def load_config(path: Path) -> Config:
+    """config.toml を読む。正しくなければ ValueError。"""
     return Config.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))

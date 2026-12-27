@@ -29,6 +29,12 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 
+[tool.ty.src]
+include = ["src"]
+
+[tool.ty.rules]
+possibly-unresolved-reference = "error"
+
 [tool.uv.sources]
 dub-core = { git = "https://github.com/takah29/podcast-dub-engine", subdirectory = "packages/dub-core", rev = "081bf69740cec8bbb699cda5f0e2a0404e35933e" }
 
@@ -36,4 +42,5 @@ dub-core = { git = "https://github.com/takah29/podcast-dub-engine", subdirectory
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
+    "ty>=1.5.0",
 ]

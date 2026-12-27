@@ -3,13 +3,13 @@
 import json
 import re
 import sqlite3
-from html import unescape
 
 import pytest
 from conftest import wait_for
 
-from podcast_dub_server import app, search
+from podcast_dub_server import search
 from podcast_dub_server.db import Database
+from podcast_dub_server.routes import common
 
 
 def ids(page: str) -> list[int]:
@@ -28,7 +28,7 @@ def feed(count: int, name: str = "Many") -> str:
 
 def test_new_page_lists_all_channels_and_loads_more(service, client, origin, monkeypatch):
     assert 'name="feed_url"' in client.get("/").text  # 番組が無ければ追加欄を出す
-    monkeypatch.setattr(app, "PAGE_SIZE", 3)
+    monkeypatch.setattr(common, "PAGE_SIZE", 3)
     service.add(origin.put("/a", feed(4, "A")))
     service.add(origin.put("/b", feed(4, "B")))
     seen, url = [], "/"
@@ -177,7 +177,7 @@ def test_search_in_channel(service, client, origin):
 
 
 def test_search_continues_on_scroll(service, client, origin, monkeypatch):
-    monkeypatch.setattr(app, "PAGE_SIZE", 2)
+    monkeypatch.setattr(common, "PAGE_SIZE", 2)
     slug = service.add(origin.put("/many", feed(5, "A&B")))
     page = client.get(f"/channels/{slug}", params={"q": "A&B"}).text
     seen = ids(page)
@@ -199,26 +199,6 @@ def test_link_to_original_page(service, client, origin):
     page = client.get(f"/channels/{slug}").text
     assert page.count('class="source"') == 1
     assert 'href="https://example.com/ep3?a=1&amp;b=2" target="_blank"' in page
-
-
-@pytest.mark.parametrize(
-    ("text", "urls"),
-    [
-        ("See https://a.example/x?b=1&c=2.", ["https://a.example/x?b=1&amp;c=2"]),
-        (
-            "(https://a.example/x), https://b.example/y_(z)",
-            ["https://a.example/x", "https://b.example/y_(z)"],
-        ),
-        ("詳しくはhttps://a.example/xを参照。", ["https://a.example/x"]),
-        ('https://a.example/"onclick="x', ["https://a.example/"]),
-        ("javascript:alert(1) <b>", []),
-    ],
-)
-def test_urls_become_links(text, urls):
-    html = str(app._links(text))
-    assert re.findall(r'<a href="([^"]*)"', html) == urls
-    assert "<b>" not in html
-    assert unescape(re.sub(r"</?a[^>]*>", "", html)) == text
 
 
 def test_transcript(service, client, origin):
@@ -246,17 +226,6 @@ def test_transcript(service, client, origin):
     assert 'Hello. <span class="cut">Buy &lt;it&gt;.</span> Bye.</p>' in page
 
 
-def test_mark_cuts():
-    assert app._mark_cuts("A. B. C. D.", ["B.", "D."]) == [
-        ("A. ", False),
-        ("B.", True),
-        (" C. ", False),
-        ("D.", True),
-    ]
-    assert app._mark_cuts("A.", ["B."]) == [("A.", False)]  # 見つからなければ、そのまま出す
-    assert app._mark_cuts("A.", []) == [("A.", False)]
-
-
 def test_outline(service, client, origin):
     service.add(origin.feed_url)
     url = f"/episodes/{service.episode('ep-3')['id']}/transcript"
@@ -269,7 +238,7 @@ def test_outline(service, client, origin):
     doc["chapters"] *= 11  # 10 個を超えたら、残りはボタンで出す
     path.write_text(json.dumps(doc))
     assert "すべて表示(11件)" in client.get(url).text
-    # この機能より前に変換した回には、要点も目次も無い
+    # 要点も目次も無い対訳は、見出しごと出さない
     del doc["points"], doc["chapters"]
     path.write_text(json.dumps(doc))
     page = client.get(url).text

@@ -142,6 +142,7 @@ uv run dub setup
 ```bash
 uv run pytest       # GPU は要りません。偽のエンジンを使います
 uv run ruff check .
+uv run ty check
 ```
 
 ## ライセンス
