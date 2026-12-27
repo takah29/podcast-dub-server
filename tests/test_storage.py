@@ -87,7 +87,8 @@ def test_delete_ja(mixed, client, config):
 
     assert mixed.act("ep-3", "delete-ja").status_code == 204
     after = mixed.episode("ep-3")
-    assert (after["state"], after["converted_at"], after["ja_bytes"]) == ("none", None, None)
+    assert after["state"] == "none"
+    assert after["converted_at"] is after["convert_seconds"] is after["ja_bytes"] is None
     assert list(media.iterdir()) == []
     assert mixed.feed_guids() == mixed.feed_guids(mixed.slug) == []
     assert client.get(f"/media/{mixed.slug}/{e['id']}.m4a").status_code == 404

@@ -8,7 +8,6 @@ import pytest
 from conftest import wait_for
 
 from podcast_dub_server import search
-from podcast_dub_server.db import Database
 from podcast_dub_server.routes import common
 
 
@@ -189,13 +188,6 @@ def test_search_continues_on_scroll(service, client, origin, monkeypatch):
 
 def test_link_to_original_page(service, client, origin):
     slug = service.add(origin.feed_url)
-    with sqlite3.connect(service.config.data_dir / "app.db") as con:
-        con.execute("UPDATE episodes SET page_url = NULL")
-        con.execute("ALTER TABLE episodes DROP COLUMN page_url")
-    # 前からある DB でも、次の取得で、変更が無くても URL が入る
-    Database(service.config.data_dir / "app.db").close()
-    assert service.sql("SELECT etag FROM channels")[0]["etag"] is None
-    client.post(f"/channels/{slug}/refresh")
     page = client.get(f"/channels/{slug}").text
     assert page.count('class="source"') == 1
     assert 'href="https://example.com/ep3?a=1&amp;b=2" target="_blank"' in page

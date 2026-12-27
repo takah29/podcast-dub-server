@@ -1,13 +1,11 @@
 """タイトルと説明の日本語化。"""
 
-import sqlite3
 import xml.etree.ElementTree as ET
 
 import pytest
 from conftest import wait_for
 
 from podcast_dub_server import engine, translator
-from podcast_dub_server.db import Database
 
 
 @pytest.fixture(autouse=True)
@@ -92,18 +90,6 @@ def test_waits_while_another_dub_is_running(service, client, origin, monkeypatch
     client.get(f"/channels/{slug}")
     monkeypatch.setenv("FAKE_DUB_EXIT", "0")
     wait_ja(service, "ep-3")
-
-
-def test_old_database_gets_new_columns(tmp_path):
-    path = tmp_path / "app.db"
-    Database(path).close()
-    con = sqlite3.connect(path)
-    for table, name in (("channels", "description_ja"), ("episodes", "want_ja")):
-        con.execute(f"ALTER TABLE {table} DROP COLUMN {name}")
-    con.close()
-    db = Database(path)
-    assert db.untranslated_channels() == db.untranslated_episodes(1) == []
-    db.close()
 
 
 def test_translated_before_conversion(service, client, origin, monkeypatch):

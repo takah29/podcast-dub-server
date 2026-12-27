@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS channels (
   feed_url      TEXT NOT NULL UNIQUE,
   title         TEXT NOT NULL,
   description   TEXT NOT NULL DEFAULT '',
+  description_ja TEXT,  -- NULL は、まだ訳していない。空は、訳せなかった
   image_url     TEXT,
   etag          TEXT,
   last_modified TEXT,
@@ -30,11 +31,16 @@ CREATE TABLE IF NOT EXISTS episodes (
   guid           TEXT NOT NULL,
   title          TEXT NOT NULL,
   description    TEXT NOT NULL DEFAULT '',
+  title_ja       TEXT,
+  description_ja TEXT,
+  -- 1 = 訳す、0 = 頼まれていない(変換に入れた回は訳す)、-1 = 訳せなかった
+  want_ja        INTEGER NOT NULL DEFAULT 0,
   published_at   INTEGER,
   duration       INTEGER,
   audio_url      TEXT NOT NULL,
   image_url      TEXT,
   transcript_url TEXT,
+  page_url       TEXT,
   state          TEXT NOT NULL DEFAULT 'none'
                  CHECK (state IN ('none', 'queued', 'converting', 'done', 'failed')),
   queue_pos      INTEGER,
@@ -43,6 +49,7 @@ CREATE TABLE IF NOT EXISTS episodes (
   error          TEXT,
   fallback       INTEGER NOT NULL DEFAULT 0,
   converted_at   INTEGER,
+  convert_seconds REAL,  -- 変換にかかった時間。途中から再開した回は NULL
   ja_duration    REAL,
   ja_bytes       INTEGER,
   is_new         INTEGER NOT NULL DEFAULT 0,
@@ -52,20 +59,6 @@ CREATE INDEX IF NOT EXISTS episodes_by_state ON episodes (state, queue_pos);
 CREATE INDEX IF NOT EXISTS episodes_by_date ON episodes (channel_id, published_at);
 CREATE INDEX IF NOT EXISTS episodes_new ON episodes (is_new) WHERE is_new;
 """
-
-# 後から足した列。古い DB には起動時に加える
-COLUMNS = {
-    # 訳していなければ NULL。空なら、訳せなかったか、訳すものが無い
-    "channels": {"description_ja": "TEXT"},
-    # want_ja: 1 = 訳す、0 = 頼まれていない(変換に入れた回は訳す)、-1 = 訳せなかった
-    "episodes": {
-        "title_ja": "TEXT",
-        "description_ja": "TEXT",
-        "want_ja": "INTEGER NOT NULL DEFAULT 0",
-        "page_url": "TEXT",
-        "convert_seconds": "REAL",  # 変換にかかった時間。途中から再開した回は NULL
-    },
-}
 
 # これから訳す回
 PENDING = "(e.title_ja IS NULL AND (e.want_ja = 1 OR (e.want_ja = 0 AND e.state != 'none')))"
@@ -100,15 +93,6 @@ class Database:
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
-        for table, columns in COLUMNS.items():
-            existing = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
-            for name, kind in columns.items():
-                if name in existing:
-                    continue
-                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
-                if name == "page_url":
-                    # 変更なし(304)で済まさずに取り直し、今ある回にも入れる
-                    self.conn.execute("UPDATE channels SET etag = NULL, last_modified = NULL")
         # 訳が変わるたびに増える番号。画面が、訳を取り直すかを決めるのに使う
         self.ja_rev = int(time.time())
 
@@ -346,30 +330,27 @@ class Database:
 
     # ---- 状態の移り変わり ----
 
-    def enqueue(self, episode_id: int) -> bool:
+    def enqueue(self, episode_id: int) -> None:
         """変換・再試行。キューの末尾に加える。"""
-        cur = self.conn.execute(
+        self.conn.execute(
             f"""UPDATE episodes SET state = 'queued', queue_pos = {TAIL}, error = NULL, is_new = 0
                 WHERE id = ? AND state IN ('none', 'failed')""",
             (episode_id,),
         )
-        return cur.rowcount == 1
 
-    def cancel(self, episode_id: int) -> bool:
+    def cancel(self, episode_id: int) -> None:
         """キューから外す。途中データは残るので、また変換に入れれば続きから始まる。"""
-        cur = self.conn.execute(
+        self.conn.execute(
             "UPDATE episodes SET state = 'none', queue_pos = NULL WHERE id = ? AND state = 'queued'",
             (episode_id,),
         )
-        return cur.rowcount == 1
 
-    def move_to_head(self, episode_id: int) -> bool:
+    def move_to_head(self, episode_id: int) -> None:
         """キューの先頭に移す。"""
-        cur = self.conn.execute(
+        self.conn.execute(
             f"UPDATE episodes SET queue_pos = {HEAD} WHERE id = ? AND state = 'queued'",
             (episode_id,),
         )
-        return cur.rowcount == 1
 
     def take_next(self) -> sqlite3.Row | None:
         """キューの先頭の回を「変換中」にして返す。"""
@@ -454,6 +435,6 @@ class Database:
         self.conn.execute(
             f"""UPDATE episodes SET state = 'none', queue_pos = NULL, stage = NULL, progress = NULL,
                 error = NULL, fallback = 0, converted_at = NULL, ja_duration = NULL,
-                ja_bytes = NULL WHERE {column} = ?""",
+                ja_bytes = NULL, convert_seconds = NULL WHERE {column} = ?""",
             (value,),
         )
