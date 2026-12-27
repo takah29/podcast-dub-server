@@ -6,9 +6,11 @@ import sqlite3
 
 import pytest
 from conftest import wait_for
+from dub_core.schemas import TranscriptItem
 
 from podcast_dub_server import search
 from podcast_dub_server.routes import common
+from podcast_dub_server.routes.episodes import speaker_colors
 
 
 def ids(page: str) -> list[int]:
@@ -216,6 +218,19 @@ def test_transcript(service, client, origin):
     page = client.get(url).text
     assert "一部省略(広告)" in page and 'data-at="0.0"' in page
     assert 'Hello. <span class="cut">Buy &lt;it&gt;.</span> Bye.</p>' in page
+
+
+def test_speaker_colors():
+    def item(speaker, seconds, skip=False):
+        return TranscriptItem(
+            id="u", speaker=speaker, start=0, end=seconds, en="", ja="", skip=skip
+        )
+
+    items = [item("ad", 99, skip=True), item("host", 5), *(item(f"S{n}", n) for n in range(1, 7))]
+    colors = speaker_colors([*items, item("host", 5), item("guest", 60)])
+    assert list(colors)[:3] == ["guest", "host", "S6"]
+    assert list(colors.values()) == [0, 1, 2, 3, 4, 5, 6, 6, 6]
+    assert colors["ad"] == 6  # 日本語版で話さない
 
 
 def test_outline(service, client, origin):

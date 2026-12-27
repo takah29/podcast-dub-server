@@ -74,7 +74,7 @@ summary::-webkit-details-marker { display: none; }
 @keyframes pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .chip.converting::before { animation: none; } }
 
-/* 番組の名札。番組ごとに色を変える */
+/* 番組と話者の名札 */
 .tag { --c: #6ea3ff; padding: .05rem .55rem; border-radius: .2rem; font-size: .78rem; color: var(--c);
   background: color-mix(in srgb, var(--c) 18%, transparent); }
 .c1 { --c: #e17fe0; }
@@ -82,6 +82,7 @@ summary::-webkit-details-marker { display: none; }
 .c3 { --c: #e0a83c; }
 .c4 { --c: #3fc4d8; }
 .c5 { --c: #f480a8; }
+.c6 { --c: var(--muted); }
 
 .art { position: relative; display: grid; place-items: center; flex: none; width: 3rem; aspect-ratio: 1;
   overflow: hidden; border-radius: .45rem; background: var(--raised); color: var(--muted); }

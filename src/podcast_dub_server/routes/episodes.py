@@ -4,13 +4,24 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from dub_core.schemas import Transcript
+from dub_core.schemas import Transcript, TranscriptItem
 from fastapi import APIRouter, Form, HTTPException, Request, Response
 
 from ..templating import ja_state, shown_title
 from .common import Context, Episode, changed, confirm, episode_changed, page, part, with_usage
 
 router = APIRouter()
+
+SPEAKER_COLORS = 6  # 名札の色の数(style.css)。その次の番号は灰色
+
+
+def speaker_colors(items: list[TranscriptItem]) -> dict[str, int]:
+    """話者の名札の色。日本語版で長く話す順に別の色を付け、足りない分は灰色にする。"""
+    seconds: dict[str, float] = {}
+    for x in items:
+        seconds[x.speaker] = seconds.get(x.speaker, 0) + (0 if x.skip else x.end - x.start)
+    order = sorted(seconds, key=lambda s: -seconds[s])
+    return {s: min(i, SPEAKER_COLORS) for i, s in enumerate(order)}
 
 
 @router.get("/done")
@@ -28,11 +39,18 @@ async def show_transcript(request: Request, s: Context, e: Episode):
         doc = Transcript.load(s.config.media_dir / e["slug"] / f"{e['id']}.json")
     except (OSError, ValueError) as error:
         raise HTTPException(404, "この回の対訳はありません") from error
-    speakers = list(dict.fromkeys(x.speaker for x in doc.items))
     # 音声の無い発話から始まる項目は、押しても再生できないので出さない
     starts = {x.id: x.ja_start for x in doc.items if x.ja_start is not None and not x.skip}
     chapters = [(starts[c.id], c.title) for c in doc.chapters if c.id in starts]
-    return page(request, s, "transcript.html", e=e, doc=doc, speakers=speakers, chapters=chapters)
+    return page(
+        request,
+        s,
+        "transcript.html",
+        e=e,
+        doc=doc,
+        colors=speaker_colors(doc.items),
+        chapters=chapters,
+    )
 
 
 @router.get("/episodes/{episode_id}")
