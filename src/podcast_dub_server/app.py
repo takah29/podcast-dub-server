@@ -115,6 +115,20 @@ def _qr(url: str) -> Markup:
 _URL = re.compile(r"https?://[!-~]+", re.IGNORECASE)
 
 
+def _mark_cuts(en: str, cuts: list[str]) -> list[tuple[str, bool]]:
+    """原文を、広告として省いた部分とそれ以外に分ける。(文, 省いたか) の並び。
+
+    エンジンが前後の発話から語を移すことがあり、原文に見つからない部分は飛ばす。
+    """
+    out, at = [], 0
+    for cut in cuts:
+        i = en.find(cut, at)
+        if i >= 0:
+            out += [(en[at:i], False), (cut, True)]
+            at = i + len(cut)
+    return [(text, gone) for text, gone in [*out, (en[at:], False)] if text]
+
+
 def _links(text: str) -> Markup:
     """文中の URL を、新しいタブで開くリンクにする。"""
     out, end = Markup(), 0
@@ -145,6 +159,7 @@ templates.env.filters.update(
     ago=_format_ago,
     qr=_qr,
     links=_links,
+    mark_cuts=_mark_cuts,
     date=_format_date,
     datetime=_format_datetime,
     duration=_format_duration,

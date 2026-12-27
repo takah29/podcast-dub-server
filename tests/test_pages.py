@@ -237,6 +237,24 @@ def test_transcript(service, client, origin):
     path.write_text(json.dumps(doc))
     page = client.get(url).text
     assert "省略(広告)" in page and "data-at" not in page
+    # 一部だけ省いた発話は、省いた原文を薄くし、残りは聴ける
+    doc["items"][0] |= {"skip": False, "reason": None, "ja_start": 0.0, "ja_end": 1.0}
+    doc["items"][0] |= {"en": "Hello. Buy <it>. Bye.", "cut": ["Buy <it>."]}
+    path.write_text(json.dumps(doc))
+    page = client.get(url).text
+    assert "一部省略(広告)" in page and 'data-at="0.0"' in page
+    assert 'Hello. <span class="cut">Buy &lt;it&gt;.</span> Bye.</p>' in page
+
+
+def test_mark_cuts():
+    assert app._mark_cuts("A. B. C. D.", ["B.", "D."]) == [
+        ("A. ", False),
+        ("B.", True),
+        (" C. ", False),
+        ("D.", True),
+    ]
+    assert app._mark_cuts("A.", ["B."]) == [("A.", False)]  # 見つからなければ、そのまま出す
+    assert app._mark_cuts("A.", []) == [("A.", False)]
 
 
 def test_outline(service, client, origin):

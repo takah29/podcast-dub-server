@@ -37,11 +37,11 @@
   {% set cut = x.skip or x.ja_start is none %}
   <li id="{{ x.id }}"{% if cut %} class="cut"{% else %} data-at="{{ x.ja_start }}"{% endif %}>
     <div class="who">
-      {% if cut %}<small>省略{% if x.reason in reasons %}({{ reasons[x.reason] }}){% endif %}</small>{% else %}<button type="button" class="quiet" aria-label="{{ x.ja_start | duration or "0:00" }} から再生">{{ x.ja_start | duration or "0:00" }}</button>{% endif %}
+      {% if cut %}<small>省略{% if x.reason in reasons %}({{ reasons[x.reason] }}){% endif %}</small>{% else %}<button type="button" class="quiet" aria-label="{{ x.ja_start | duration or "0:00" }} から再生">{{ x.ja_start | duration or "0:00" }}</button>{% if x.cut %}<small>一部省略(広告)</small>{% endif %}{% endif %}
       <span class="tag c{{ speakers.index(x.speaker) % 6 }}">{{ x.speaker_name or x.speaker }}</span>
     </div>
     <p>{{ x.ja }}</p>
-    <p lang="en">{{ x.en }}</p>
+    <p lang="en">{% for text, gone in x.en | mark_cuts(x.cut) %}{% if gone %}<span class="cut">{{ text }}</span>{% else %}{{ text }}{% endif %}{% endfor %}</p>
   </li>
 {% endfor %}
 </ol>
