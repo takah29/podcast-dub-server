@@ -12,7 +12,7 @@ from .common import Context, Episode, changed, confirm, episode_changed, page, p
 
 router = APIRouter()
 
-SPEAKER_COLORS = 6  # 名札の色の数(style.css)。その次の番号は灰色
+SPEAKER_COLORS = 12  # 名札の色の数(style.css)。その次の番号は灰色
 
 
 def speaker_colors(items: list[TranscriptItem]) -> dict[str, int]:

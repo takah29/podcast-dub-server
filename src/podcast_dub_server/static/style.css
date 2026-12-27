@@ -82,7 +82,13 @@ summary::-webkit-details-marker { display: none; }
 .c3 { --c: #e0a83c; }
 .c4 { --c: #3fc4d8; }
 .c5 { --c: #f480a8; }
-.c6 { --c: var(--muted); }
+.c6 { --c: #d8ccfe; }
+.c7 { --c: #c5e538; }
+.c8 { --c: #f5642b; }
+.c9 { --c: #8ca507; }
+.c10 { --c: #e2d5a0; }
+.c11 { --c: #58f0de; }
+.c12 { --c: var(--muted); }
 
 .art { position: relative; display: grid; place-items: center; flex: none; width: 3rem; aspect-ratio: 1;
   overflow: hidden; border-radius: .45rem; background: var(--raised); color: var(--muted); }

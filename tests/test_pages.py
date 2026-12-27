@@ -226,11 +226,11 @@ def test_speaker_colors():
             id="u", speaker=speaker, start=0, end=seconds, en="", ja="", skip=skip
         )
 
-    items = [item("ad", 99, skip=True), item("host", 5), *(item(f"S{n}", n) for n in range(1, 7))]
+    items = [item("ad", 99, skip=True), item("host", 5), *(item(f"S{n}", n) for n in range(1, 13))]
     colors = speaker_colors([*items, item("host", 5), item("guest", 60)])
-    assert list(colors)[:3] == ["guest", "host", "S6"]
-    assert list(colors.values()) == [0, 1, 2, 3, 4, 5, 6, 6, 6]
-    assert colors["ad"] == 6  # 日本語版で話さない
+    assert list(colors)[:3] == ["guest", "S12", "S11"]
+    assert list(colors.values()) == [*range(12), 12, 12, 12]
+    assert colors["ad"] == 12  # 日本語版で話さない
 
 
 def test_outline(service, client, origin):
