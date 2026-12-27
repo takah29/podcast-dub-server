@@ -225,7 +225,7 @@ def test_transcript(service, client, origin):
     slug = service.add(origin.feed_url)
     url = f"/episodes/{service.episode('ep-3')['id']}/transcript"
     assert client.get(url).status_code == 404  # まだ変換していない
-    assert "対訳を読む" not in client.get(f"/channels/{slug}").text
+    assert url not in client.get(f"/channels/{slug}").text
     service.convert("ep-3")
     assert f'href="{url}"' in client.get("/done").text
     page = client.get(url).text

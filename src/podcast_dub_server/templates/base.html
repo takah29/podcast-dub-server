@@ -29,10 +29,11 @@
 <dialog id="dialog"></dialog>
 <footer id="player" hidden>
   <audio id="audio"></audio>
-  <div class="track">
+  {# 日本語版を再生している間だけ、対訳へのリンクになる(app.js) #}
+  <a class="track" {{ NAV }}>
     {% with image = "" %}{% include "_art.html" %}{% endwith %}
-    <div id="player-title"></div>
-  </div>
+    <span><span id="player-title"></span><span class="read">対訳を読む</span></span>
+  </a>
   <div class="controls">
     <button type="button" class="quiet" data-skip="-15" aria-label="15 秒戻す">{{ icon("back") }}15</button>
     <button type="button" class="primary round" id="toggle" aria-label="再生・一時停止">{{ icon("play") }}{{ icon("pause") }}</button>

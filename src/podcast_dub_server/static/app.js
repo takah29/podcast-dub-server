@@ -154,10 +154,20 @@ audio.addEventListener("timeupdate", () => {
 for (const name of ["pause", "seeked", "ended"]) audio.addEventListener(name, savePosition);
 addEventListener("pagehide", savePosition);
 
+// 対訳があるのは日本語版だけ。原音のときは、ただの表示に戻す
+const track = player.querySelector(".track");
+
+function linkTranscript(url) {
+  if (url) track.href = url;
+  else track.removeAttribute("href");
+  htmx.process(track); // htmx は、付けたときの行き先を覚えている
+}
+
 function play({ play: src, title, episode, image, at }) {
   player.hidden = false;
   showArt(image);
   document.getElementById("player-title").textContent = title;
+  linkTranscript(src.startsWith("/media/") ? `/episodes/${episode}/transcript` : null);
   if (audio.getAttribute("src") !== src) {
     savePosition();
     audio.src = src;
@@ -204,6 +214,29 @@ function markLine() {
 }
 for (const name of ["timeupdate", "seeked", "emptied"]) audio.addEventListener(name, markLine);
 document.addEventListener("htmx:afterSettle", markLine);
+
+// プレーヤーから対訳を開いたら、再生中の行まで送る
+let toLine = false;
+
+function showLine() {
+  document.querySelector(".transcript [aria-current]")?.scrollIntoView();
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".track[href]") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  toLine = document.querySelector(".transcript")?.dataset.play !== audio.getAttribute("src");
+  if (toLine) return;
+  // もう開いているので、読み込み直さない
+  e.preventDefault();
+  e.stopPropagation();
+  showLine();
+}, true);
+
+document.addEventListener("htmx:afterSettle", () => {
+  if (!toLine || !document.querySelector(".transcript")) return;
+  toLine = false;
+  setTimeout(showLine); // htmx がページの先頭へ戻した後
+});
 
 // ---- URL のコピー ----
 
