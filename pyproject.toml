@@ -36,7 +36,7 @@ include = ["src"]
 possibly-unresolved-reference = "error"
 
 [tool.uv.sources]
-dub-core = { git = "https://github.com/takah29/podcast-dub-engine", subdirectory = "packages/dub-core", rev = "081bf69740cec8bbb699cda5f0e2a0404e35933e" }
+dub-core = { git = "https://github.com/takah29/podcast-dub-engine", subdirectory = "packages/dub-core", rev = "fe5380985f24c70b278ffcaaa4472565b55f05d3" }
 
 [dependency-groups]
 dev = [
