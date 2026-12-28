@@ -61,13 +61,13 @@ const audio = document.getElementById("audio");
 const speed = document.getElementById("speed");
 const speedButtons = document.querySelectorAll("[data-speed]");
 
-// 1.0〜2.0 倍を、0.1 刻みで
+// 0.5〜2.0 倍を、0.1 刻みで
 function setSpeed(value) {
-  const rate = Math.round(Math.min(Math.max(value, 1), 2) * 10) / 10;
+  const rate = Math.round(Math.min(Math.max(value, 0.5), 2) * 10) / 10;
   // 音声を替えると playbackRate は defaultPlaybackRate に戻る
   audio.defaultPlaybackRate = audio.playbackRate = localStorage.speed = rate;
   speed.textContent = `${rate.toFixed(1)} 倍`;
-  for (const b of speedButtons) b.disabled = rate === (b.dataset.speed < 0 ? 1 : 2);
+  for (const b of speedButtons) b.disabled = rate === (b.dataset.speed < 0 ? 0.5 : 2);
 }
 
 setSpeed(Number(localStorage.speed) || 1);
