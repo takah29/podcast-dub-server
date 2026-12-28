@@ -45,9 +45,11 @@
     <time id="length">-:--</time>
   </div>
   <div class="extra">
-    <select id="speed" aria-label="速さ">
-      {% for x in ("0.8", "1", "1.2", "1.5", "1.75", "2") %}<option value="{{ x }}"{% if x == "1" %} selected{% endif %}>{{ x }} 倍</option>{% endfor %}
-    </select>
+    <div class="speed" role="group" aria-label="速さ">
+      <button type="button" class="quiet" data-speed="-0.1" aria-label="遅くする">−</button>
+      <output id="speed">1.0 倍</output>
+      <button type="button" class="quiet" data-speed="0.1" aria-label="速くする">＋</button>
+    </div>
     <label class="volume">{{ icon("volume") }}<input type="range" id="volume" min="0" max="1" value="1" step="0.05" aria-label="音量"></label>
   </div>
 </footer>

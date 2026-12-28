@@ -59,18 +59,21 @@ document.addEventListener("change", (e) => {
 const player = document.getElementById("player");
 const audio = document.getElementById("audio");
 const speed = document.getElementById("speed");
+const speedButtons = document.querySelectorAll("[data-speed]");
 
+// 1.0〜2.0 倍を、0.1 刻みで
 function setSpeed(value) {
+  const rate = Math.round(Math.min(Math.max(value, 1), 2) * 10) / 10;
   // 音声を替えると playbackRate は defaultPlaybackRate に戻る
-  audio.defaultPlaybackRate = audio.playbackRate = Number(value);
+  audio.defaultPlaybackRate = audio.playbackRate = localStorage.speed = rate;
+  speed.textContent = `${rate.toFixed(1)} 倍`;
+  for (const b of speedButtons) b.disabled = rate === (b.dataset.speed < 0 ? 1 : 2);
 }
 
-if ([...speed.options].some((o) => o.value === localStorage.speed)) speed.value = localStorage.speed;
-setSpeed(speed.value);
-speed.addEventListener("change", () => {
-  localStorage.speed = speed.value;
-  setSpeed(speed.value);
-});
+setSpeed(Number(localStorage.speed) || 1);
+for (const b of speedButtons) {
+  b.addEventListener("click", () => setSpeed(audio.playbackRate + Number(b.dataset.speed)));
+}
 
 const skip = (seconds) => { audio.currentTime = Math.max(0, audio.currentTime + seconds); };
 
