@@ -1,84 +1,133 @@
 # podcast-dub-server
 
-英語のポッドキャストを日本語の音声に変換して、スマホのポッドキャストアプリで聴くためのサーバーです。自宅の PC で動かします。
+英語のポッドキャストを日本語の音声に変換し、スマートフォンのポッドキャストアプリで聴くための、自宅の PC で動作する Web アプリケーションです。
 
-- 番組を名前か RSS の URL で追加し、聴きたい回を選んで変換します。
-- 変換した回は RSS で配信します。ポッドキャストアプリに登録すると、普通の番組と同じように聴けます。
-- 番組のタイトルと説明も日本語になります。画面では英語と切り替えられます。
-- 変換は [podcast-dub-engine](https://github.com/takah29/podcast-dub-engine) が行います。すべて手元の PC で処理し、音声を外部のサービスに送りません。
+- **番組の登録**: 番組名または RSS の URL で番組を登録し、変換する回を選択できます。
+- **RSS による配信**: 変換した回を RSS フィードで配信します。ポッドキャストアプリに登録すると、通常の番組と同様に聴取できます。
+- **番組情報の翻訳**: 番組と回のタイトル、説明を日本語に翻訳します。画面上で英語表示に切り替えられます。
+- **対訳の表示**: 日本語と英語の対訳を、音声と連動して表示します。
 
-> [!IMPORTANT]
-> - **信頼できる LAN の中だけで使ってください。** ログインがなく、同じ LAN の誰でも操作できます。インターネットに公開しないでください。
-> - **他人の声を複製する機能を含みます。** 変換した音声の公開や配布、本人になりすます使い方はしないでください。使うモデルのライセンスと利用条件にも従ってください。
+音声の変換には [podcast-dub-engine](https://github.com/takah29/podcast-dub-engine) を使用します。変換はすべて PC 上で行い、音声を外部のサービスに送信しません。
 
-## 必要なもの
+[Docker で実行](#docker-で実行する場合)できます。Docker を使用せず、[uv で直接実行](#uv-で実行する場合)することもできます。
 
-- Linux と NVIDIA GPU(VRAM 16GB を想定)。詳しくは[エンジンの説明](https://github.com/takah29/podcast-dub-engine#必要なもの)を見てください。
-- [uv](https://docs.astral.sh/uv/)、git、ffmpeg、C コンパイラ(Ubuntu なら `sudo apt install git ffmpeg build-essential`)。C コンパイラは、変換中に PyTorch が使います。Docker で動かすなら、代わりに [Docker](#docker-で動かす) の節のもの
-- ディスクの空き 50GB ほど(モデルとその実行環境)。変換した音声は、1時間で約 30MB です。
+## 動作要件
 
-## 導入
+- Linux
+- NVIDIA GPU(VRAM 16GB を想定)。詳細は[エンジンの動作要件](https://github.com/takah29/podcast-dub-engine#動作要件)を参照してください
+- ディスクの空き容量 約 55GB(モデルと実行環境)。変換した音声の保存には、別途1時間あたり約 30MB を使用します
+- 次のいずれか
+  - Docker で実行する場合: [Docker Compose v2](https://docs.docker.com/compose/) と [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+  - uv で実行する場合: [uv](https://docs.astral.sh/uv/)、ffmpeg、C コンパイラ(変換中に PyTorch が使用)
+
+## インストールと起動
+
+### Docker で実行する場合
 
 ```bash
 git clone https://github.com/takah29/podcast-dub-server.git
 cd podcast-dub-server
+cp config.example.toml config.toml              # base_url を設定(下記)
+docker compose build
+docker compose run --rm server dub setup        # モデル(約 37GB)を Hugging Face から取得。回線速度により 25分程度
+docker compose up -d
+```
+
+起動後、ブラウザで [`base_url`](#base_url-の設定) の URL を開きます。
+
+| 操作 | コマンド |
+|---|---|
+| 停止 | `docker compose stop` |
+| 再開 | `docker compose up -d` |
+| ログの表示 | `docker compose logs -f` |
+| 音声の取り出し | `docker compose cp server:/home/app/.local/share/podcast-dub-server/media ./media` |
+
+- モデル(`engine`)と、番組の情報と音声(`data`)は、Docker の volume に保存します。コンテナを再作成しても保持されますが、`docker compose down -v` を実行すると、変換した音声を含めてすべて削除されます。
+- ポートを変更するには、`compose.yaml` の `"8710:8710"` の左側の数値と、`base_url` を変更します。`config.toml` の `port` と `data_dir` は変更しないでください。
+- エンジンの設定ファイル(YAML)を使用するには、`compose.yaml` の `engine.yaml` の行を有効にします。
+- コンテナの外で `dub` を同時に実行しないでください。排他制御が働かず、VRAM が不足します。
+
+### uv で実行する場合
+
+Ubuntu では、uv 以外に必要なものを `sudo apt install ffmpeg build-essential` で導入できます。
+
+```bash
+git clone https://github.com/takah29/podcast-dub-server.git
+cd podcast-dub-server
+cp config.example.toml config.toml              # base_url を設定(下記)
 uv sync
-uv run dub setup          # モデルの取得(約 33GB)。回線によりますが、25分ほど
-cp config.example.toml config.toml
+uv run dub setup                                # モデル(約 37GB)を Hugging Face から取得。回線速度により 25分程度
+uv run podcast-dub-server
 ```
 
-`config.toml` の `base_url` を、スマホから見えるこの PC の URL に書き換えます。IP アドレスは `hostname -I` で分かります。
+起動後、ブラウザで [`base_url`](#base_url-の設定) の URL を開きます。終了するには Ctrl-C を押します。
 
-```toml
-base_url = "http://192.168.1.10:8710"
-```
-
-> [!NOTE]
-> ルーターの設定で、この PC の IP アドレスを固定しておいてください。変わると、アプリに登録したフィードが使えなくなります。
-
-ファイアウォール(ufw)を使っている場合は、LAN からの接続だけを許可します。アドレスは自分の LAN に合わせてください。
+ファイアウォール(ufw)を使用している場合は、スマートフォンからの接続を許可します。アドレスは、使用しているネットワークに合わせて変更してください。
 
 ```bash
 sudo ufw allow from 192.168.1.0/24 to any port 8710 proto tcp
 ```
 
-## 起動と終了
+### `base_url` の設定
 
-```bash
-uv run podcast-dub-server
+`config.toml` の `base_url` に、スマートフォンからアクセスできるこの PC の URL を設定します。IP アドレスは `hostname -I` で確認できます。
+
+```toml
+base_url = "http://192.168.1.10:8710"
 ```
 
-ブラウザで `base_url` の URL を開きます。終わるときは Ctrl-C を押します。変換の途中で終えても、次に起動したときに「続きから再開」できます。
+IP アドレスが変わると、アプリに登録したフィードを利用できなくなります。ルーターの設定で、この PC の IP アドレスを固定してください。
 
-サーバーを止めている間は、アプリでのフィードの更新とダウンロードが失敗します。ダウンロード済みの回は聴けます。起動した後に、アプリで更新してください。
+### サーバーの停止中
 
-## Docker で動かす
+アプリでのフィードの更新と音声のダウンロードはできません。ダウンロード済みの回は聴取できます。変換中に停止した場合は、次回の起動後に「続きから再開」を選択できます。
 
-uv の代わりに Docker でも動かせます。画面と使い方は同じです。
+## 使用方法
 
-Docker Compose v2 と、[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) が必要です。Python や ffmpeg を PC に入れる必要はありません。
+1. 「番組」のページで、番組名または RSS の URL を入力して番組を登録します。番組名の検索には Apple の検索サービスを使用するため、入力した語が Apple に送信されます。
+2. 変換する回の「変換」を押します。番組のページでは、タイトルと説明から回を検索でき、複数の回をまとめて追加することもできます。
+3. 「変換開始」を押すと、1話ずつ順に変換します。所要時間の目安は、10分の回で約 10分、50分の回で 30〜40分です。「この回で止める」を押すと、処理中の回が完了した時点で停止します。
+4. 変換した回は、ブラウザまたはポッドキャストアプリで聴取できます。
 
-```bash
-git clone https://github.com/takah29/podcast-dub-server.git
-cd podcast-dub-server
-cp config.example.toml config.toml              # base_url を、スマホから見えるこの PC の URL に書き換える
-docker compose build
-docker compose run --rm server dub setup        # モデルの取得(約 33GB)。回線によりますが、25分ほど
-docker compose up -d
-```
+「対訳を読む」では、日本語と英語の対訳を表示します。行を選択すると、その位置から再生します。再生中に画面下部の再生バーの題名を選択すると、再生中の行に移動します。広告として省いた箇所は、薄い色で表示します。
 
-止めるときは `docker compose stop`、もう一度動かすときは `docker compose up -d` です。変換の途中で止めても、「続きから再開」できます。ログは `docker compose logs -f` で見られます。
+### ポッドキャストアプリへの登録
 
-> [!WARNING]
-> **Docker で公開したポートは、ufw の制限を受けません。** ufw で閉じていても、この PC に届く相手なら誰でも開けます。信頼できる LAN の中だけで使い、ルーターでこのポートをインターネットに転送しないでください。
+Podcast Addict での手順は次のとおりです。
 
-- **PC の側で `dub` を同時に動かさないでください。** コンテナの中と外では、GPU を使う処理を1つに限る仕組みが働かず、VRAM が足りなくなります。
-- モデル(`engine`)と、番組の情報と音声(`data`)は、Docker の volume に置きます。コンテナを作り直しても残ります。`docker compose down -v` は、変換した音声も含めてすべて消します。
-- 音声を取り出すには、`docker compose cp server:/home/app/.local/share/podcast-dub-server/media ./media` を実行します。
-- ポートを変えるには、`compose.yaml` の `"8710:8710"` の左の数字と、`base_url` を変えます。`config.toml` の `port` と `data_dir` は変えないでください。
-- エンジンの設定(YAML)を使うには、`compose.yaml` の `engine.yaml` の行を有効にします。
+1. 「変換済み」のページで、全番組のフィードの URL をコピーするか、QR コードを読み取ります。番組ごとのフィードは、各番組のページで確認できます。
+2. アプリの「+」から「RSS フィード」を選択し、URL を貼り付けます。
 
-更新するときは、次のようにします。
+RSS の URL を登録できるほかのアプリでも利用できます。ただし、アプリの運営会社のサーバーを経由してフィードを取得するアプリでは、自宅の PC に接続できないため利用できません。
+
+## 設定
+
+`config.toml` で次の項目を設定できます。
+
+| 項目 | 既定 | 内容 |
+|---|---|---|
+| `base_url` | (必須) | スマートフォンからアクセスできる、この PC の URL |
+| `port` | `8710` | 待ち受けるポート |
+| `data_dir` | `~/.local/share/podcast-dub-server` | 番組の情報と音声の保存先 |
+| `refresh_interval_min` | `60` | 新着を取得する間隔(分) |
+| `audio_kbps` | `64` | 日本語音声のビットレート(kbps、32〜160)。値が大きいほど音質が向上し、ファイルサイズも増加します。次回の変換から反映されます |
+| `keep_workdir` | `false` | 変換の中間ファイル(1話あたり最大約 1GB)を、変換後も保持します |
+| `[engine]` `command` | 同じ環境の `dub` | エンジンのコマンド |
+| `[engine]` `config` | なし | エンジンの設定ファイル(YAML)のパス |
+
+既定以外の設定ファイルを使用する場合は、`uv run podcast-dub-server --config <ファイル>` で起動します。
+
+### 読み上げの声
+
+既定では、エンジンに同梱された男女各4種類の声で読み上げます。声の指定や、元の音声を参照に使用する方法は、エンジンの[声の設定](https://github.com/takah29/podcast-dub-engine#声の設定)を参照してください。設定は、`[engine]` の `config` で指定する YAML に記述します。
+
+### 変換の記録
+
+認識結果、訳文、読み上げの検査結果、ログなど、変換の過程で生成したテキストを、`data_dir` の `media/<番組>/<回の番号>.records.tar.gz` に保存します。訳文や声に問題がある場合の調査に使用できます。回の音声を削除すると、この記録も削除されます。
+
+## 更新
+
+Docker で実行している場合:
 
 ```bash
 git pull
@@ -87,64 +136,30 @@ docker compose run --rm server dub setup
 docker compose up -d
 ```
 
-## 使い方
-
-1. 「番組」で、番組名か RSS の URL を入れて追加します。番組名の検索には Apple の検索サービスを使い、入れた言葉が Apple に送られます。
-2. 聴きたい回の「変換」を押します。番組のページでは、タイトルと説明から回を検索できます。複数の回を選んで、まとめて入れることもできます。
-3. 上の「変換開始」を押します。1話ずつ順に変換します。10分の回で15〜25分ほどかかります。「この回で止める」を押すと、いまの回が終わったところで止まります。
-4. 変換した回は、画面でもアプリでも聴けます。画面の「対訳を読む」では、日本語と英語を並べて読め、行を押すとそこから再生します。日本語版の再生中は、画面下の再生バーの題名を押すと、対訳の再生中の行へ移ります。広告として省いた文は、薄い色で表示します。画面で聴くときは、同じブラウザなら前回の続きから始まります。
-
-### Podcast Addict への登録
-
-1. 「変換済み」のページで、全番組のフィードの URL をコピーするか、QR コードを読み取ります。番組ごとのフィードは、それぞれの番組のページにあります。
-2. アプリの「+」から「RSS フィード」を選び、URL を貼り付けます。
-
-RSS の URL を登録できるアプリなら、ほかのものでも使えます。ただし、アプリの運営会社のサーバーがフィードを取りに行く方式のものでは、自宅の PC に届かないので使えません。
-
-## 設定
-
-`config.toml` に書きます。
-
-| 項目 | 既定 | 内容 |
-|---|---|---|
-| `base_url` | (必須) | スマホから見える、この PC の URL |
-| `port` | `8710` | 待ち受けるポート |
-| `data_dir` | `~/.local/share/podcast-dub-server` | 番組の情報と音声の置き場所 |
-| `refresh_interval_min` | `60` | 新着を取得する間隔(分) |
-| `audio_kbps` | `64` | 日本語版の音声のビットレート(kbps、32〜160)。大きいほど音質が良く、ファイルも大きくなります。次に変換する回から効きます |
-| `keep_workdir` | `false` | 変換の途中のファイル(1話で最大 1GB ほど)を、変換後も残す |
-| `[engine]` `command` | 同じ環境の `dub` | エンジンのコマンド |
-| `[engine]` `config` | なし | エンジンの設定(YAML)。声や読み上げのモデルを変えられます |
-
-読み上げの声などの設定は、[エンジンの説明](https://github.com/takah29/podcast-dub-engine#声の設定)を見てください。
-
-変換の途中のテキスト(英語の聞き取り、訳、読み上げの検査、ログ)は、`data_dir` の `media/<番組>/<回の番号>.records.tar.gz` に圧縮して残します。訳や声がおかしいときに、原因を調べるためのものです。回の音声を消すと、一緒に消えます。
-
-別の設定ファイルを使うときは、`uv run podcast-dub-server --config <ファイル>` で起動します。
-
-## 更新
+uv で実行している場合:
 
 ```bash
 git pull
 uv sync
 uv run dub setup
+uv run podcast-dub-server
 ```
 
-## うまくいかないとき
+## トラブルシューティング
 
-- **スマホから開けない**: PC とスマホが同じ LAN にあるか、`base_url` の IP アドレスとファイアウォールの設定が正しいかを確かめてください。
-- **変換が失敗した**: 「キュー」のページに理由が出ます。「再試行」で、終わった工程を飛ばして続きから始めます。
-- **「先に `dub setup` を実行してください」と出る**: `uv run dub setup`(Docker なら `docker compose run --rm server dub setup`)をもう一度実行してください。
-- **「他の dub の終了待ち」と出る**: 同じ PC で別の `dub` が動いています。終わると自動で始まります。
+- **スマートフォンからアクセスできない場合**: PC とスマートフォンが同じネットワークに接続されていること、`base_url` の IP アドレスとファイアウォールの設定が正しいことを確認してください。
+- **変換に失敗した場合**: 「キュー」のページに理由が表示されます。「再試行」を押すと、完了した工程を省略して再開します。
+- **「先に `dub setup` を実行してください」と表示される場合**: `docker compose run --rm server dub setup`(uv では `uv run dub setup`)を再度実行してください。
+- **「他の dub の終了待ち」と表示される場合**: 同じ PC でほかの `dub` が実行中です。終了後、自動的に変換を開始します。
 
 ## 開発
 
 ```bash
-uv run pytest       # GPU は要りません。偽のエンジンを使います
-uv run ruff check .
-uv run ty check
+uv run pytest       # テスト(エンジンの代替プログラムを使用するため、GPU は不要)
+uv run ruff check . # 静的解析
+uv run ty check     # 型検査
 ```
 
 ## ライセンス
 
-[MIT](LICENSE.md)。同梱の htmx は [Zero-Clause BSD](src/podcast_dub_server/static/htmx.LICENSE.txt) です。
+[MIT License](LICENSE.md) で公開しています。同梱の htmx には [Zero-Clause BSD](src/podcast_dub_server/static/htmx.LICENSE.txt) が適用されます。
