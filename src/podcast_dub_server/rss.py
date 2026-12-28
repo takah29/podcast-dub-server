@@ -49,7 +49,7 @@ def build_feed(
         item = ET.SubElement(ch, "item")
         _add(item, "title", name if channel else f"[{e['channel_title']}] {name}")
         published = e["published_at"] or e["converted_at"]  # 元の回に日時が無いこともある
-        # Podcast Addict では、回のアイコンを押すと、このページが開く
+        # アプリによっては、回のアイコンを押すと、このページが開く
         _add(item, "link", f"{base_url}/episodes/{e['id']}/transcript")
         _add(item, "description", description)
         # 変えてはいけない。アプリが別の回とみなし、二重に取得する
