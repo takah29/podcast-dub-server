@@ -195,6 +195,17 @@ def test_link_to_original_page(service, client, origin):
     assert 'href="https://example.com/ep3?a=1&amp;b=2" target="_blank"' in page
 
 
+def test_download_japanese_audio(service, client, origin):
+    slug = service.add(origin.feed_url)
+    assert "download=" not in client.get(f"/channels/{slug}").text  # まだ変換していない
+    service.convert("ep-3")
+    page = client.get("/done").text
+    href, name = re.search(r'<a href="([^"]+)" download="([^"]+)"', page).groups()
+    assert name.endswith(".m4a")
+    r = client.get(href)
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mp4"
+
+
 def test_transcript(service, client, origin):
     slug = service.add(origin.feed_url)
     url = f"/episodes/{service.episode('ep-3')['id']}/transcript"

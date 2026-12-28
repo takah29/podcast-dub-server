@@ -57,8 +57,10 @@ summary::-webkit-details-marker { display: none; }
 .menu > summary { list-style: none; width: 2.1rem; padding: 0; }
 .menu > div { position: absolute; right: 0; top: calc(100% + .25rem); z-index: 1; display: grid; padding: .35rem;
   background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; box-shadow: 0 8px 24px #0008; }
-.menu > div button { justify-content: flex-start; background: none; border-radius: .3rem; }
-.menu > div button:hover { background: var(--raised); }
+.menu > div :is(a, button) { display: flex; align-items: center; justify-content: flex-start; min-height: 2.1rem;
+  padding: 0 .8rem; font-size: .87rem; font-weight: 500; white-space: nowrap; background: none; border-radius: .3rem; }
+.menu > div a { color: inherit; }
+.menu > div :is(a, button):hover { background: var(--raised); text-decoration: none; }
 
 /* 状態。点と文字を同じ色にする */
 .chip { --c: #a9adb6; display: inline-flex; align-items: center; gap: .35rem; padding: .05rem .6rem .05rem .5rem;

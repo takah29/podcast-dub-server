@@ -30,6 +30,9 @@
     {% if e.state == "done" or (e.usage.work and e.state != "converting") %}
     {% set what = ("ja", "日本語版") if e.state == "done" else ("work", "途中データ") %}
     <details class="menu"><summary aria-label="その他の操作">{{ icon("more") }}</summary><div>
+      {% if e.state == "done" %}
+      <a href="/media/{{ e.slug }}/{{ e.id }}.m4a" download="{{ e | shown_title }}.m4a">日本語版をダウンロード</a>
+      {% endif %}
       <button class="danger" hx-get="/episodes/{{ e.id }}/delete-{{ what[0] }}" hx-target="#dialog" hx-swap="innerHTML">{{ what[1] }}を削除</button>
     </div></details>
     {% endif %}
