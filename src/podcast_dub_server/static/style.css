@@ -60,6 +60,10 @@ summary::-webkit-details-marker { display: none; }
 .menu > div :is(a, button) { display: flex; align-items: center; justify-content: flex-start; min-height: 2.1rem;
   padding: 0 .8rem; font-size: .87rem; font-weight: 500; white-space: nowrap; background: none; border-radius: .3rem; }
 .menu > div a { color: inherit; }
+.menu > div a[aria-current] { color: var(--link); }
+.menu.sort > summary { width: auto; padding: 0 .65rem; }
+.menu.sort > summary::after { content: ""; width: .4em; height: .4em; margin: 0 .1em; border: solid;
+  border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -.12em; }
 .menu > div :is(a, button):hover { background: var(--raised); text-decoration: none; }
 
 /* 状態。点と文字を同じ色にする */

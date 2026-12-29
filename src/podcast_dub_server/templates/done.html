@@ -3,10 +3,16 @@
 {% block main %}
 <h1>変換済み</h1>
 {% with label = "全番組のフィード", url = base_url ~ "/feeds/all.xml" %}{% include "_feed_url.html" %}{% endwith %}
-<div class="tabs" {{ FILTER }}>
-  <a href="/done"{% if sort != "size" %} aria-current="true"{% endif %}>変換した順</a>
-  <a href="/done?sort=size"{% if sort == "size" %} aria-current="true"{% endif %}>容量の大きい順</a>
+{% if episodes %}
+<div class="head">
+  <small>{{ episodes | length }} 件</small>
+  <details class="menu sort"><summary>{{ sorts[sort] }}</summary><div {{ FILTER }}>
+    {% for name, label in sorts.items() %}
+    <a href="/done?sort={{ name }}"{% if name == sort %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div></details>
 </div>
+{% endif %}
 <ul class="list plain">
 {% if episodes %}{% include "_head.html" %}{% endif %}
 {% for e in episodes %}{% include "_row.html" %}

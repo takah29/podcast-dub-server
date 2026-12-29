@@ -1,5 +1,6 @@
 """容量の表示、削除の4操作、別サイトからの操作の拒否。"""
 
+import re
 import shutil
 
 import pytest
@@ -73,6 +74,24 @@ def test_done_sorted_by_size(service, client, origin, config):
     big.write_bytes(b"x" * 5_000_000)
     page = client.get("/done?sort=size").text
     assert page.index("Newest") < page.index("Oldest")
+
+
+def test_done_sort_orders(service, client, origin):
+    service.add(origin.feed_url)
+    service.convert("ep-3", "ep-1")
+    new, old = (service.episode(guid)["id"] for guid in ("ep-3", "ep-1"))
+    for converted_at, seconds, id in ((1000, 60.0, new), (2000, 30.0, old)):
+        query = "UPDATE episodes SET converted_at = ?, ja_duration = ? WHERE id = ?"
+        service.sql(query, converted_at, seconds, id)
+
+    def order(sort):
+        page = client.get(f"/done{sort}").text
+        return [int(x) for x in re.findall(r'id="episode-(\d+)"', page)]
+
+    assert order("") == order("?sort=converted") == order("?sort=unknown") == [old, new]
+    assert order("?sort=published") == order("?sort=channel") == [new, old]
+    assert order("?sort=short") == [old, new]
+    assert order("?sort=long") == [new, old]
 
 
 # ---- 削除 ----

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from collections.abc import Callable
+from typing import Annotated, Any
 
 from dub_core.schemas import Transcript, TranscriptItem
 from fastapi import APIRouter, Form, HTTPException, Request, Response
@@ -24,12 +25,23 @@ def speaker_colors(items: list[TranscriptItem]) -> dict[str, int]:
     return {s: min(i, SPEAKER_COLORS) for i, s in enumerate(order)}
 
 
+# 変換済みの並べ方。名前 → (表示, 並べる値)。同じ値の回は、公開日の新しい順
+SORTS: dict[str, tuple[str, Callable[[dict], Any]]] = {
+    "converted": ("変換日の新しい順", lambda e: -e["converted_at"]),
+    "published": ("公開日の新しい順", lambda e: -(e["published_at"] or e["converted_at"])),
+    "channel": ("番組ごと", lambda e: (e["channel_title"].casefold(), e["channel_id"])),
+    "short": ("日本語版の短い順", lambda e: e["ja_duration"]),
+    "long": ("日本語版の長い順", lambda e: -e["ja_duration"]),
+    "size": ("容量の大きい順", lambda e: -e["usage"].total),
+}
+
+
 @router.get("/done")
-async def show_done(request: Request, s: Context, sort: str = "date"):
-    episodes = with_usage(s, s.db.done_episodes())
-    by_size = sort == "size"
-    episodes.sort(key=lambda e: e["usage"].total if by_size else e["converted_at"], reverse=True)
-    return page(request, s, "done.html", episodes=episodes, sort=sort)
+async def show_done(request: Request, s: Context, sort: str = ""):
+    sort = sort if sort in SORTS else next(iter(SORTS))
+    episodes = sorted(with_usage(s, s.db.done_episodes()), key=SORTS[sort][1])
+    labels = {name: label for name, (label, _) in SORTS.items()}
+    return page(request, s, "done.html", episodes=episodes, sort=sort, sorts=labels)
 
 
 @router.get("/episodes/{episode_id}/transcript")
