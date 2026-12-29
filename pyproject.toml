@@ -1,7 +1,7 @@
 [project]
 name = "podcast-dub-server"
 version = "0.1.0"
-description = "英語ポッドキャストを日本語音声に変換し、自宅 LAN のポッドキャストアプリに RSS で配信する"
+description = "英語ポッドキャストを日本語音声に変換し、ローカルネットワークのポッドキャストアプリに RSS で配信する"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
